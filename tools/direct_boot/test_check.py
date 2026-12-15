@@ -15,6 +15,8 @@ LOG = """[direct] request
 class Boot(unittest.TestCase):
     def test_direct(self):
         verify(LOG, 301, 303)
+        with self.assertRaises(ValueError):
+            verify("input_script: 2 events from test\n" + LOG, 301, 303)
         for a,b in [('301 303','303 301'),('301 303 -1','301 303 0'),
                     ('0 0 301 303','1 0 301 303'),('0 0 301 303','0 1 301 303'),
                     ('0 0 301 303','301 303'),('3 -1 -1\n[direct] bell','1 -1 -1\n[direct] bell'),

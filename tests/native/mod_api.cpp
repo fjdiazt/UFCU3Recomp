@@ -16,7 +16,11 @@ int wmain(int argc, wchar_t** argv) {
   auto ref = LoadLibraryW(argv[1]);
   auto calls = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "Calls"));
   assert(calls && !calls());
+  auto commits = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "Commits"));
   assert(!Valid({}));
+  SetEnvironmentVariableW(L"UFC3_PROBE_BAD_TABLE", L"1");
+  assert(!Load(argv[1]) && !Enabled() && calls() == 1);
+  SetEnvironmentVariableW(L"UFC3_PROBE_BAD_TABLE", nullptr);
   assert(Load(argv[1]) && Enabled());
   auto bad = api;
   bad.neutral = nullptr;
@@ -41,6 +45,9 @@ int wmain(int argc, wchar_t** argv) {
   for (auto id : {NAN, INFINITY, -INFINITY, 1e20f, -99.5f})
     assert(!poll(0, 301, id, frame));
   auto changed = frame;
+  changed.tick++;
+  assert(!poll(0, 301, -99, changed) && result == 17 && commits() == 0);
+  changed = frame;
   changed.fighters[1].cpu = 0;
   assert(!poll(0, 301, -99, changed) && result == 17);
   assert(!Neutral(frame, 0, 301, [&] { return changed; }));
@@ -59,10 +66,11 @@ int wmain(int argc, wchar_t** argv) {
   frame.phase = UFC3_LIVE;
   assert(poll(1, 303, -99, frame) && result == 42);
   assert(poll(0, 301, -99, frame));
+  assert(commits() == 2);
   Stop();
   assert(!poll(1, 303, -99, frame));
   Stop();
-  assert(calls() == 1 && !Enabled());
+  assert(calls() == 2 && !Enabled());
   FreeLibrary(ref);
   assert(!GetModuleHandleW(argv[1]));
 }

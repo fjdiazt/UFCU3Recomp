@@ -1,5 +1,6 @@
 #include <ufc3/mod_api.h>
 
+#include <windows.h>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -10,6 +11,9 @@ static std::atomic<uint64_t> first, last;
 static std::atomic<int> ids[2];
 static std::thread worker;
 static int shutdowns;
+static int commits;
+static void __cdecl Commit() { ++commits; }
+extern "C" __declspec(dllexport) int __cdecl Commits() { return commits; }
 static void __cdecl Frame(const Ufc3FrameV1* frame) {
   if (frame->phase != UFC3_LIVE) return;
   if (!first) first = frame->tick;
@@ -32,8 +36,9 @@ static void __cdecl Shutdown() {
   ++shutdowns;
 }
 extern "C" __declspec(dllexport) int __cdecl Calls() { return shutdowns; }
-extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_init_v1(uint32_t v, Ufc3ModV1* out) {
-  if (v != 1 || !out || out->size < sizeof(*out)) return 0;
+extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_init_v2(uint32_t v, Ufc3ModV2* out) {
+  if (v != 2 || !out || out->size != sizeof(*out)) return 0;
+  stopping = false;
   worker = std::thread([] {
     while (!stopping) {
       if (ids[0] && ids[1] && first && last > first) {
@@ -43,6 +48,7 @@ extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_init_v1(uint32_t v, Uf
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
   });
-  *out = {sizeof(*out), 1, Frame, Poll, Neutral, Shutdown};
+  *out = {sizeof(*out), 2, Shutdown, Frame, Poll, Commit, Neutral};
+  if (GetEnvironmentVariableW(L"UFC3_PROBE_BAD_TABLE", nullptr, 0)) out->commit_poll = nullptr;
   return 1;
 }

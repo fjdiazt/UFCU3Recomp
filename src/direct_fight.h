@@ -40,8 +40,10 @@ inline void Arm() {
   const auto& text = REXCVAR_GET(ufc3_direct_fight);
   if (text.empty()) return;
   REXLOG_INFO("[direct] request");
-  if (!REXCVAR_GET(ufc3_quick_fight).empty() || !REXCVAR_GET(ufc3_menu_walk).empty() ||
+  if (!rex::cvar::GetFlagByName("input_script").empty() ||
+      !REXCVAR_GET(ufc3_quick_fight).empty() || !REXCVAR_GET(ufc3_menu_walk).empty() ||
       !REXCVAR_GET(ufc3_test_pad_script).empty() || REXCVAR_GET(ufc3_test_career_quickwin)) {
+    rex::cvar::SetFlagByName("input_script", "");
     rex::cvar::SetFlagByName("ufc3_quick_fight", "");
     rex::cvar::SetFlagByName("ufc3_menu_walk", "");
     rex::cvar::SetFlagByName("ufc3_test_pad_script", "");
@@ -144,6 +146,12 @@ inline void TryLoad(PPCContext& ctx, uint8_t* base) {
   REXLOG_INFO("[direct] load");
 }
 
+inline uint32_t LiveCharacter(uint8_t* base, uint32_t match, int corner) {
+  const auto ch = ufc3_rules::YcChar(base, match, corner);
+  if (!ufc3_ai_act::Ptr(ch) || !ufc3_quick::Readable(base, ch, 27748)) return 0;
+  return int(L32(base, ch + 1644) / 100) == (corner ? spec.blue : spec.red) ? ch : 0;
+}
+
 inline void Observe(uint8_t* base) {
   if (state != State::Loading) return;
   const auto m = L32(base, ufc3_quick::kMatchPtr);
@@ -174,6 +182,8 @@ inline void Observe(uint8_t* base) {
   up = !paused && prev >= 0 && elapsed > prev ? up + 1 : 0;
   prev = elapsed;
   if (up >= 2) {
+    if (!LiveCharacter(base, m, 0) || !LiveCharacter(base, m, 1))
+      return Reject("unexpected live fighter");
     state = State::Off;
     if (ufc3_mod::Enabled()) {
       ufc3_mod::generation = GetTickCount64();

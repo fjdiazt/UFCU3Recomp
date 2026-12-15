@@ -81,10 +81,9 @@ static Ufc3FrameV1 Sample(uint8_t* base) {
   f.tick = uint64_t(tick);
   for (int i : {0, 1}) {
     int c = 1 - i;
-    auto ch = YcChar(base, m, c);
-    if (!aa::Ptr(ch) || !ufc3_quick::Readable(base, ch, 27748)) return f;
-    int id = int(L32(base, ch + 1644) / 100);
-    if (id != (i ? ufc3_direct::spec.red : ufc3_direct::spec.blue)) return f;
+    auto ch = ufc3_direct::LiveCharacter(base, m, c);
+    if (!ch) return f;
+    int id = i ? ufc3_direct::spec.red : ufc3_direct::spec.blue;
     f.fighters[i] = {id, YcPos(base, ch), aa::CpuCorner(base, c)};
     if (YcGroundSide(base, ch) != -1) f.linked = 1;
   }

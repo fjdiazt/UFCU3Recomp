@@ -9,7 +9,7 @@
 #include <mutex>
 
 namespace ufc3_mod {
-inline Ufc3ModV1 api{};
+inline Ufc3ModV2 api{};
 inline HMODULE module{};
 inline std::mutex guard;
 inline std::atomic<uint32_t> bound{};
@@ -20,9 +20,9 @@ bool Poll(uint8_t* base, double selector, int& result);
 inline std::atomic<bool> enabled{};
 inline bool Enabled() { return enabled.load(); }
 
-inline bool Valid(const Ufc3ModV1& table) {
-  return table.version == 1 && table.size == sizeof(table) &&
-         table.on_frame && table.on_poll && table.neutral && table.shutdown;
+inline bool Valid(const Ufc3ModV2& table) {
+  return table.version == 2 && table.size == sizeof(table) &&
+         table.on_frame && table.on_poll && table.commit_poll && table.neutral && table.shutdown;
 }
 
 inline bool Load(const std::filesystem::path& path) {
@@ -33,10 +33,12 @@ inline bool Load(const std::filesystem::path& path) {
   auto dll = LoadLibraryExW(path.c_str(), nullptr,
                             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (!dll) return false;
-  auto init = reinterpret_cast<Ufc3InitV1>(GetProcAddress(dll, "ufc3_mod_init_v1"));
-  Ufc3ModV1 table{};
+  auto init = reinterpret_cast<Ufc3InitV2>(GetProcAddress(dll, "ufc3_mod_init_v2"));
+  Ufc3ModV2 table{};
   table.size = sizeof(table);
-  if (!init || init(1, &table) != 1 || !Valid(table)) {
+  const bool initialized = init && init(2, &table) == 1;
+  if (!initialized || !Valid(table)) {
+    if (initialized && table.shutdown) table.shutdown();
     FreeLibrary(dll);
     return false;
   }
@@ -74,7 +76,8 @@ inline bool Eligible(const Ufc3FrameV1& frame, int corner, int id) {
 }
 
 template<class Call, class Refresh>
-bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh refresh) {
+bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh refresh,
+             bool poll = false) {
   if (!Eligible(frame, corner, id)) return false;
   std::unique_lock lock(guard, std::try_to_lock);
   if (!lock || !Enabled() || call(Side(corner)) != 1) return false;
@@ -85,6 +88,7 @@ bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh re
     auto a = frame.fighters[i], b = now.fighters[i];
     if (a.id != b.id || a.cpu != b.cpu || a.position != b.position) return false;
   }
+  if (poll) api.commit_poll();
   return true;
 }
 
@@ -100,7 +104,7 @@ bool Dispatch(const Ufc3FrameV1& frame, int corner, int id, int script, double s
       selector > INT32_MAX || std::trunc(selector) != selector) return false;
   int32_t value{};
   auto poll = [&](int side) { return api.on_poll(&frame, side, script, int32_t(selector), &value); };
-  if (!Checked(frame, corner, id, poll, refresh)) return false;
+  if (!Checked(frame, corner, id, poll, refresh, true)) return false;
   result = value;
   return true;
 }
