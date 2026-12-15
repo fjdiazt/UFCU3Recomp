@@ -2,8 +2,8 @@
 
 ## Fork changelog
 
-- Native plugins can observe verified direct matches and answer CPU AI polls. A change of corner ownership or match state invalidates the reply.
-- The native build accepts one trusted local DLL via `--ufc3_mod_plugin=<absolute path.dll>`. Loading is off by default. An explicit load or [ABI](include/ufc3/mod_api.h) failure stops startup.
+- Plugins can observe verified direct matches, answer CPU AI polls and clear generated CPU input for idle fighters. A change of corner ownership or match state invalidates the reply.
+- The game accepts one trusted local DLL via `--ufc3_mod_plugin=<absolute path.dll>`. Loading is off by default. An explicit load or [ABI](include/ufc3/mod_api.h) failure stops startup.
 - Start a stock CPU Exhibition directly with `--ufc3_direct_fight=red:<id>,blue:<id>,rules:pride,class:hw,pad:none`. Requires completed profile setup and two distinct PRIDE heavyweights. Blue is P1 and red is P2. Check the `[direct] bell` log for zero menu and simulated input counts.
 
 A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompilation with the

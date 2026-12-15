@@ -15,13 +15,14 @@ inline std::mutex guard;
 inline std::atomic<uint32_t> bound{};
 inline uint64_t generation;
 void Frame(uint8_t* base);
+void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes);
 bool Poll(uint8_t* base, double selector, int& result);
 inline std::atomic<bool> enabled{};
 inline bool Enabled() { return enabled.load(); }
 
 inline bool Valid(const Ufc3ModV1& table) {
   return table.version == 1 && table.size == sizeof(table) &&
-         table.on_frame && table.on_poll && table.shutdown;
+         table.on_frame && table.on_poll && table.neutral && table.shutdown;
 }
 
 inline bool Load(const std::filesystem::path& path) {
@@ -72,15 +73,11 @@ inline bool Eligible(const Ufc3FrameV1& frame, int corner, int id) {
          frame.fighters[corner].id > 0 && frame.fighters[corner].id != id;
 }
 
-template<class Refresh>
-bool Dispatch(const Ufc3FrameV1& frame, int corner, int id, int script, double selector,
-              int& result, Refresh refresh) {
-  if (!Eligible(frame, corner, id) || script < 0 || !std::isfinite(selector) ||
-      selector < INT32_MIN || selector > INT32_MAX || std::trunc(selector) != selector) return false;
+template<class Call, class Refresh>
+bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh refresh) {
+  if (!Eligible(frame, corner, id)) return false;
   std::unique_lock lock(guard, std::try_to_lock);
-  if (!lock || !Enabled()) return false;
-  int32_t value{};
-  if (api.on_poll(&frame, Side(corner), script, int32_t(selector), &value) != 1) return false;
+  if (!lock || !Enabled() || call(Side(corner)) != 1) return false;
   auto now = refresh();
   if (!Enabled() || !Eligible(now, corner, id) || frame.generation != now.generation ||
       frame.linked != now.linked || frame.tick != now.tick) return false;
@@ -88,6 +85,22 @@ bool Dispatch(const Ufc3FrameV1& frame, int corner, int id, int script, double s
     auto a = frame.fighters[i], b = now.fighters[i];
     if (a.id != b.id || a.cpu != b.cpu || a.position != b.position) return false;
   }
+  return true;
+}
+
+template<class Refresh>
+bool Neutral(const Ufc3FrameV1& frame, int corner, int id, Refresh refresh) {
+  return Checked(frame, corner, id, [&](int side) { return api.neutral(&frame, side); }, refresh);
+}
+
+template<class Refresh>
+bool Dispatch(const Ufc3FrameV1& frame, int corner, int id, int script, double selector,
+              int& result, Refresh refresh) {
+  if (script < 0 || !std::isfinite(selector) || selector < INT32_MIN ||
+      selector > INT32_MAX || std::trunc(selector) != selector) return false;
+  int32_t value{};
+  auto poll = [&](int side) { return api.on_poll(&frame, side, script, int32_t(selector), &value); };
+  if (!Checked(frame, corner, id, poll, refresh)) return false;
   result = value;
   return true;
 }

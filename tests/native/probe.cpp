@@ -22,6 +22,9 @@ static int32_t __cdecl Poll(const Ufc3FrameV1* frame, uint32_t side, int32_t scr
   *value = 42;
   return 1;
 }
+static int32_t __cdecl Neutral(const Ufc3FrameV1*, uint32_t side) {
+  return first ? 0 : side == 1;
+}
 static void __cdecl Shutdown() {
   stopping = true;
   worker.join();
@@ -40,6 +43,6 @@ extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_init_v1(uint32_t v, Uf
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
   });
-  *out = {sizeof(*out), 1, Frame, Poll, Shutdown};
+  *out = {sizeof(*out), 1, Frame, Poll, Neutral, Shutdown};
   return 1;
 }

@@ -92,6 +92,21 @@ static Ufc3FrameV1 Sample(uint8_t* base) {
   return f;
 }
 
+void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) {
+  if (!Enabled() || !bound || !aa::Ptr(brain)) return;
+  auto ai = aa::R32(base, brain + 1984);
+  if (!aa::Ptr(ai)) return;
+  int corner = aa::CornerOfAi(base, ai);
+  auto refresh = [&] {
+    if (aa::R32(base, brain + 1984) != ai || aa::CornerOfAi(base, ai) != corner)
+      return Ufc3FrameV1{};
+    return Sample(base);
+  };
+  if (!Neutral(Sample(base), corner, aa::FidOfAi(base, ai), refresh)) return;
+  REX_STORE_U32(buttons, 0);
+  std::memset(base + axes, 0, 72);
+}
+
 void Frame(uint8_t* base) {
   if (!Enabled() || !bound) return;
   std::unique_lock lock(guard, std::try_to_lock);

@@ -5,6 +5,7 @@
 using namespace ufc3_mod;
 int wmain(int argc, wchar_t** argv) {
   assert(argc == 2);
+  assert(Start() && !Enabled());
   assert(!GetModuleHandleW(argv[1]));
   assert(!Enabled());
   assert(!Load(L"") && !Load(L"probe.dll") && !Load(L"C:\\missing\\no.dll"));
@@ -18,6 +19,9 @@ int wmain(int argc, wchar_t** argv) {
   assert(!Valid({}));
   assert(Load(argv[1]) && Enabled());
   auto bad = api;
+  bad.neutral = nullptr;
+  assert(!Valid(bad));
+  bad = api;
   bad.version++;
   assert(!Valid(bad));
   bad = api;
@@ -39,6 +43,9 @@ int wmain(int argc, wchar_t** argv) {
   auto changed = frame;
   changed.fighters[1].cpu = 0;
   assert(!poll(0, 301, -99, changed) && result == 17);
+  assert(!Neutral(frame, 0, 301, [&] { return changed; }));
+  assert(!Neutral(frame, 1, 303, [&] { return frame; }));
+  assert(Neutral(frame, 0, 301, [&] { return frame; }));
   changed = frame;
   changed.generation++;
   assert(!poll(0, 301, -99, changed));

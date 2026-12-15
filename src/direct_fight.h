@@ -153,12 +153,17 @@ inline void Observe(uint8_t* base) {
   const float elapsed = std::bit_cast<float>(L32(base, m + 15832));
   const auto phase = int32_t(L32(base, m + ufc3_quick::kMatchPhase));
   auto paused = L32(base, m + 712), round = L32(base, m + 732);
-  if (prev == elapsed) return;
   if (!std::isfinite(elapsed) || round || phase != -1) {
     Reject("round one did not start");
     return;
   }
   const int a = int32_t(L32(base, kSettings + 4)), b = int32_t(L32(base, kSettings + kCorner + 4));
+  if (!Matches(spec, L32(base, kSettings) / 100, L32(base, kSettings + kCorner) / 100, a, b) ||
+      menus || ufc3_quick::g_automated_inputs.load() || ufc3_titles::GameMode(base) != 3 ||
+      base[kSettings + ufc3_quick::kRuleBlock + 2] != 1 ||
+      base[kSettings + ufc3_quick::kClassByte] || L32(base, kSettings + 0x32914) != 20)
+    return Reject("unexpected CPU setup");
+  if (prev == elapsed) return;
   if (prev < 0) {
     REXLOG_INFO("[direct] setup {} {} {} {} {} {} {} {}", ufc3_titles::GameMode(base),
                 L32(base, kSettings) / 100, L32(base, kSettings + kCorner) / 100, a, b,
@@ -170,12 +175,6 @@ inline void Observe(uint8_t* base) {
   prev = elapsed;
   if (up >= 2) {
     state = State::Off;
-    if (a != -1 || b != -1 || menus || ufc3_quick::g_automated_inputs.load() ||
-        ufc3_titles::GameMode(base) != 3 || L32(base, kSettings) / 100 != uint32_t(spec.red) ||
-        L32(base, kSettings + kCorner) / 100 != uint32_t(spec.blue) ||
-        base[kSettings + ufc3_quick::kRuleBlock + 2] != 1 ||
-        base[kSettings + ufc3_quick::kClassByte] || L32(base, kSettings + 0x32914) != 20)
-      return Reject("unexpected CPU setup");
     if (ufc3_mod::Enabled()) {
       ufc3_mod::generation = GetTickCount64();
       ufc3_mod::bound = m;

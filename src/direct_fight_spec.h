@@ -6,6 +6,10 @@
 
 namespace ufc3_direct {
 struct Spec { int red, blue; };
+inline bool Matches(Spec spec, int red, int blue, int a, int b) {
+  return spec.red == red && spec.blue == blue && a == -1 && b == -1;
+}
+
 struct Candidate { int id, cls; };
 
 inline bool UniquePick(std::span<const Candidate> rows, int id, int cls) {

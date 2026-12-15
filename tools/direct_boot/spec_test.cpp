@@ -13,6 +13,8 @@ int main() {
   for (auto ids : {"red:301,blue:301", "red:1200,blue:303", "red:301,blue:0",
                    "red:301,blue:303,red:302", "red:1x,blue:303", "red:301,blue:9999999999999"})
     assert(!Parse(std::string(ids) + ",rules:pride,class:hw,pad:none"));
+  assert(Matches(*s, 301, 303, -1, -1));
+  assert(!Matches(*s, 303, 301, -1, -1) && !Matches(*s, 301, 303, 0, -1));
   Candidate rows[] = {{301,0},{303,0},{1,1},{1,0}};
   assert(UniquePick(rows,301,0) && !UniquePick(rows,301,1));
   assert(!UniquePick(rows,1,0) && !UniquePick(rows,999,0));

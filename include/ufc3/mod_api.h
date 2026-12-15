@@ -23,6 +23,8 @@ typedef struct Ufc3ModV1 {
   void (__cdecl *on_frame)(const Ufc3FrameV1*);
   int32_t (__cdecl *on_poll)(const Ufc3FrameV1*, uint32_t side, int32_t script,
                              int32_t selector, int32_t* result);
+  // Return 1 to clear generated CPU input for this side. Cannot inject buttons or axes.
+  int32_t (__cdecl *neutral)(const Ufc3FrameV1*, uint32_t side);
   void (__cdecl *shutdown)(void);
 } Ufc3ModV1;
 

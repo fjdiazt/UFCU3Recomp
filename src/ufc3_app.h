@@ -319,12 +319,15 @@ class Ufc3App : public rex::ReXApp {
     return drawer;
   }
 
+#endif
+
   void OnPreLaunchModule() override {
     if (!ufc3_mod::Start()) {
       REXLOG_ERROR("[plugin] rejected explicit plugin request");
       std::exit(EXIT_FAILURE);
     }
     ufc3_direct::Arm();
+#if defined(UFC3_NATIVE_HOOKS)
     if (!g_ufc3_native)
       return;
     // SvR's crash/hang tracer (stack dump on a fault, logs\stderr.txt, hang watchdog).
@@ -389,8 +392,10 @@ class Ufc3App : public rex::ReXApp {
         });
       }
     });
+#endif
   }
 
+#if defined(UFC3_NATIVE_HOOKS)
   void OnWindowPixelSizeChanged(uint32_t w, uint32_t h) override {
     if (!g_ufc3_native) {
       rex::ReXApp::OnWindowPixelSizeChanged(w, h);
@@ -412,12 +417,17 @@ class Ufc3App : public rex::ReXApp {
     ufc3_pride_mu::ConfigureFonts(atlas);  // PRIDE matchup lines (src/pride_matchup.h, defined later in main.cpp)
   }
 
+#endif
+
   void OnShutdown() override {
     ufc3_mod::Stop();
+#if defined(UFC3_NATIVE_HOOKS)
     ufc3_reveal::Shutdown();
     overlay_drawer_ = nullptr;
+#endif
   }
 
+#if defined(UFC3_NATIVE_HOOKS)
  private:
   bd::gpu::ImGuiOverlayDrawer* overlay_drawer_ = nullptr;  // owned by ReXApp's immediate drawer
   std::atomic<bool> overlay_capture_pending_{false};

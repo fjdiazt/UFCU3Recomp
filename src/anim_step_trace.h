@@ -918,7 +918,15 @@ UFC3_TICK_COUNTERS(82BB92F8, 14720)        // AI command age (> 150 calls clears
 UFC3_TICK_COUNTERS(82BB0168, 12592)        // AI circling direction re-roll countdown [hooks REX_FUNC(sub_82BB0168)]
 UFC3_TICK_COUNTERS(82BB29D8, 12596)        // AI movement re-decision countdown [hooks REX_FUNC(sub_82BB29D8)]
 UFC3_TICK_COUNTERS(82BBCA30, 76, 80)       // AI 1 s periodic flags (count vs rate) [hooks REX_FUNC(sub_82BBCA30)]
-UFC3_TICK_COUNTERS(82BBDE28, 3524)         // AI countdown set to rate by 82BB8CF0 [hooks REX_FUNC(sub_82BBDE28)]
+REX_EXTERN(__imp__sub_82BBDE28);
+extern "C" REX_FUNC(sub_82BBDE28) {
+  // Only the CPU generator in sub_82BC1218 supplies this stack-local input buffer.
+  const uint32_t brain = ctx.r3.u32, buttons = ctx.r4.u32, axes = ctx.r5.u32;
+  const bool generator = ctx.lr == 0x82BC12EC && buttons == ctx.r1.u32 + 80 && axes == ctx.r1.u32 + 112;
+  static const uint32_t offs[] = {3524};
+  ufc3_tickctr::Run(ctx, base, 0x82BBDE28, offs, &__imp__sub_82BBDE28);
+  if (generator) ufc3_mod::ClearInput(base, brain, buttons, axes);
+}
 // referee "minimum 1 s" counter (stoppage / approach steps); also the walk-over step: vale tudo hides the stall
 // request from it (ref_stall_hide.h) [hooks REX_FUNC(sub_82CBF820)]
 REX_EXTERN(__imp__sub_82CBF820);
