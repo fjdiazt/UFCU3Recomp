@@ -9,6 +9,12 @@ int main(int argc, char** argv) {
   ufc3_mod::Loader host;
   std::filesystem::path path(argv[1]);
   assert(host.Load({}) && !host.Ready() && !GetModuleHandleW(path.c_str()));
+  static int clicks = 0;
+  Ufc3FightV1 frame{41,1,{{10,20},{15,20}}};
+  Ufc3UiV1 fake{[](const char*){return 1;}, nullptr,
+    [](uint32_t col,const char*,int32_t value) { ++clicks; return col == 1 ? 1 : value; }};
+  host.DrawProvider(fake,frame);
+  assert(!clicks);
   assert(!host.Load("relative.dll"));
   assert(!host.Load(path.parent_path() / "missing.dll"));
   wchar_t system[MAX_PATH]{};
@@ -31,6 +37,9 @@ int main(int argc, char** argv) {
   auto module = GetModuleHandleW(path.c_str());
   assert(module);
   reinterpret_cast<void(*)(std::atomic<int>*)>(GetProcAddress(module,"Track"))(&stops);
+  host.DrawProvider(fake,frame);
+  assert(clicks==2);
+  host.Visit([](auto& api) { assert(!api.block_loss(41,0,0) && api.block_loss(41,1,0)); });
   Ufc3UiV1 ui{[](const char*) {
     entered = true;
     while (!release) std::this_thread::yield();
@@ -44,6 +53,8 @@ int main(int argc, char** argv) {
   assert(!host.Visit([](auto&){ assert(false); }));
   release = true;
   draw.join(); stop.join(); host.Stop();
+  host.DrawProvider(fake,frame);
+  assert(clicks==2);
   assert(stops == 1 && !GetModuleHandleW(path.c_str()));
   puts("provider load, validation, drain and unload passed");
 }

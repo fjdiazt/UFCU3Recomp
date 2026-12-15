@@ -48,6 +48,7 @@
 #include <rex/ui/windowed_app_context.h>
 
 #include "../mod_pack.h"
+#include "../mod_fight.h"
 
 REXCVAR_DEFINE_STRING(ufc3_settings_menu_test, "", "ufc3",
                       "Test only: 'open' opens the in-game settings menu at boot; 'open,key=value,wait,close' "
@@ -469,6 +470,8 @@ class Menu final : public rex::ui::ImGuiDialog {
     if (f.text) ImGui::PushFont(f.text, f.text->LegacySize);
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
+    if (ufc3_mod::provider.Ready())
+      ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(io.DisplaySize.x - 8, io.DisplaySize.y - 8));
     const bool shown = ImGui::Begin("Settings##ufc3", nullptr,
                                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
                                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
@@ -528,6 +531,39 @@ class Menu final : public rex::ui::ImGuiDialog {
           ImGui::TextColored(V(kMuted), "Needs the mod pack (launcher: Mod Pack tab).");
       }
       DrawRow(r, s, value_x, value_w, when_x, pack || !r.pack_only);
+    }
+
+    if (ufc3_mod::provider.Ready()) {
+      static const Ufc3UiV1 ui{
+        [](const char* label) -> int32_t { return ImGui::CollapsingHeader(label); },
+        [](const char* left, const char* right) {
+          if (*right) ImGui::SetCursorPosX(ImGui::GetWindowWidth() * 0.50f);
+          ImGui::TextUnformatted(left);
+          if (*right) {
+            ImGui::SameLine(ImGui::GetWindowWidth() * 0.74f);
+            ImGui::TextUnformatted(right);
+          }
+        },
+        [](uint32_t column, const char* label, int32_t checked) -> int32_t {
+          if (column == 0) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(label);
+          }
+          if (column < 2) ImGui::SameLine(ImGui::GetWindowWidth() * (column ? 0.74f : 0.50f));
+          ImGui::PushID(int(column));
+          ImGui::PushID(label);
+          bool value = checked == 1 || checked == -2;
+          ImGui::BeginDisabled(checked < 0);
+          ImGui::Checkbox(column == 2 ? label : "##toggle", &value);
+          ImGui::EndDisabled();
+          ImGui::PopID();
+          ImGui::PopID();
+          return value;
+        }
+      };
+      ImGui::PushID("native-provider");
+      ufc3_mod::provider.DrawProvider(ui, ufc3_mod::Snapshot());
+      ImGui::PopID();
     }
 
     // Footer band (Side).

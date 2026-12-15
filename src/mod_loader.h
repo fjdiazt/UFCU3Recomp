@@ -50,7 +50,8 @@ class Loader {
   bool Load(const std::filesystem::path& path) {
     if (path.empty()) return true;
     std::error_code error;
-    if (module_ || !path.is_absolute() || !std::filesystem::is_regular_file(path, error)) return false;
+    if (module_ || !path.is_absolute() || path.native().starts_with(L"\\") ||
+        path.extension() != L".dll" || !std::filesystem::is_regular_file(path, error)) return false;
     module_ = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!module_) return false;
     auto controls = GetProcAddress(module_, "ufc3_mod_controls_v1");
@@ -75,6 +76,10 @@ class Loader {
     if (!Ready()) return false;
     fn(controls_);
     return true;
+  }
+
+  void DrawProvider(const Ufc3UiV1& ui, const Ufc3FightV1& frame) {
+    Visit([&](const auto& api) { api.draw(&ui, &frame); });
   }
 
   void Stop() {
