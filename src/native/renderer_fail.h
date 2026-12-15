@@ -14,6 +14,7 @@ namespace ufc3_renderer_fail {
 // beside the exe.
 inline constexpr int kDeviceFailed = 3;
 inline constexpr int kCacheMissing = 4;
+inline constexpr int kPluginFailed = 5;
 
 // True when --ufc3_renderer (or -ufc3_renderer) is on this process's command line. Only then may the
 // cvar pick the emulated renderer; a value from ufc3.toml (older launchers wrote "emulated") is ignored.

@@ -39,6 +39,11 @@ public static class NativeRenderer
         }
     }
 
+    internal static void RequireNative(bool available)
+    {
+        if (!available) throw new InvalidOperationException("This build does not support native launch. Install a native game build.");
+    }
+
     static bool ExeHasMarker(string exe)
     {
         using var f = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16);
@@ -103,9 +108,8 @@ public static class NativeRenderer
         try { File.Delete(ErrorFile); } catch { }
         var exe = Cpu.GameExeForThisCpu();
         Log($"start: {Cpu.Describe()}");
-        var psi = new ProcessStartInfo(exe) { WorkingDirectory = Paths.Root, UseShellExecute = false };
-        psi.Environment["UFC3_LAUNCHER"] = "1";
-        return Process.Start(psi) ?? throw new InvalidOperationException("ufc3.exe did not start");
+        RequireNative(Available);
+        return PluginLaunch.Start(exe, Paths.Root, PluginStore.Local, native: true);
     }
 
     /// <summary>Starts the game and waits for it with the launcher hidden. If the native renderer can't start (exit code
@@ -119,6 +123,15 @@ public static class NativeRenderer
         new Thread(() =>
         {
             int code = Wait(game);
+            if (form != null && form.IsHandleCreated && PluginLaunch.Rejection(code, ReadError()) is string reason)
+            {
+                form.BeginInvoke(new Action(() =>
+                {
+                    form.Show();
+                    DarkBox.Show(reason, "Plugin failed to load");
+                }));
+                return;
+            }
             if (code != DeviceFailedExitCode && code != CacheMissingExitCode || form == null || !form.IsHandleCreated)
             {
                 if (form != null && form.IsHandleCreated) form.BeginInvoke(Application.Exit); else Application.Exit();
@@ -130,7 +143,7 @@ public static class NativeRenderer
                 if (RendererError.ShowGameFailure(code) != DialogResult.Retry) return;
                 var failed = await Task.Run(() => PrepareCache(force: true));
                 if (failed != null) { RendererError.ShowCacheFailure(failed); return; }
-                PlayFrom(from);
+                try { PlayFrom(from); } catch (Exception ex) { MessageBox.Show(form, ex.Message, "Could not start game"); }
             }));
         }) { IsBackground = false, Name = "native-wait" }.Start();
     }

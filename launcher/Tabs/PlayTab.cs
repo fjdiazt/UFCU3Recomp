@@ -135,7 +135,7 @@ public class PlayTab : ILauncherTab
             if (!NativeRenderer.Available)
             {
                 // A dev build without the native renderer compiled in: nothing to prepare.
-                Process.Start(new ProcessStartInfo(Cpu.GameExeForThisCpu()) { WorkingDirectory = Paths.Root, UseShellExecute = false });
+                PluginLaunch.Start(Cpu.GameExeForThisCpu(), Paths.Root, PluginStore.Local, native: false).Dispose();
                 Application.Exit();
                 return;
             }

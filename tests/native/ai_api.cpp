@@ -5,7 +5,7 @@
 using namespace ufc3_mod;
 int wmain(int argc, wchar_t** argv) {
   assert(argc == 2);
-  assert(provider.Load(ParsePath(GetCommandLineW())) && !Enabled());
+  assert(ParsePaths(GetCommandLineW()) == Paths{} && !Enabled());
   assert(!GetModuleHandleW(argv[1]));
   assert(!Enabled());
   assert(!provider.Load(L"probe.dll") && !provider.Load(L"C:\\missing\\no.dll"));

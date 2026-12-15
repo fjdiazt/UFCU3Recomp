@@ -49,7 +49,7 @@ inline SampleData Decode(uint8_t* base) {
 }
 
 void Sample(uint8_t* base) {
-  provider.Visit([&](const auto& api) { fight.Update(Decode(base), api.round_elapsed, api.hold_submission); });
+  provider.WithControls([&](auto controls) { fight.Update(Decode(base), controls); });
 }
 
 inline bool Live(uint8_t* base, uint32_t m) {
@@ -62,8 +62,8 @@ inline void Loss(PPCRegister& mask, unsigned side, uint32_t p, uint32_t m, unsig
   auto base = REX_KERNEL_MEMORY()->virtual_membase();
   auto generation = fight.Eligible(m,p,side);
   if (!generation || !Live(base,m) || !Identity(base,m,p,side-1)) return;
-  provider.Visit([&](const auto& api) {
-    mask.u32 = Filter(mask.u32,side,resource,generation,api.block_loss);
+  provider.WithControls([&](auto controls) {
+    mask.u32 = FilterAll(mask.u32,side,resource,generation,controls);
   });
 }
 

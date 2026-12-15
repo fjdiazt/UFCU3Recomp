@@ -5,7 +5,16 @@
 static std::atomic<int>* stops;
 static std::atomic<int>* ai_stops;
 static int bits[2]{};
-static void Stop() { if (stops) ++*stops; }
+static void (*observe)(int);
+static int tag;
+extern "C" __declspec(dllexport) void ObserveStop(void (*notify)(int), int id) {
+  observe = notify;
+  tag = id;
+}
+static void Stop() {
+  if (stops) ++*stops;
+  if (observe) observe(tag);
+}
 extern "C" __declspec(dllexport) void Track(std::atomic<int>* value, std::atomic<int>* ai) {
   stops = value;
   ai_stops = ai;

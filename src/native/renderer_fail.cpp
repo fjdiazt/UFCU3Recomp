@@ -122,7 +122,7 @@ bool RendererOnCommandLine() {
 void Fail(int code, const std::string& what) {
   std::string gpu = "unknown", level = "unknown";
 #if defined(_WIN32)
-  DescribeGpu(gpu, level);
+  if (code != kPluginFailed) DescribeGpu(gpu, level);
 #endif
   const auto exe_dir = rex::filesystem::GetExecutableFolder();
   const std::string log = LogPath();
@@ -144,7 +144,7 @@ void Fail(int code, const std::string& what) {
 #if defined(_WIN32)
   char env[8] = {};
   const bool from_launcher = GetEnvironmentVariableA("UFC3_LAUNCHER", env, sizeof(env)) > 0 && env[0] == '1';
-  if (!from_launcher) {
+  if (!from_launcher && code != kPluginFailed) {
     std::string text;
     if (code == kCacheMissing) {
       text = std::format(

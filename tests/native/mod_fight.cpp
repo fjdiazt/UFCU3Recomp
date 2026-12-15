@@ -4,6 +4,35 @@
 #include <cstdio>
 using namespace ufc3_mod;
 
+void SameFrameTwoProviders(SampleData sample) {
+  static int calls;
+  static uint32_t generation;
+  static double other;
+  Ufc3ControlsV1 tables[2]{};
+  tables[0].round_elapsed = [](uint32_t g,uint32_t,double raw){
+    assert(raw==100); ++calls; generation=g; return 80.;
+  };
+  tables[1].round_elapsed = [](uint32_t g,uint32_t,double raw){
+    assert(raw==100); ++calls; generation=g; return other;
+  };
+  tables[0].hold_submission = [](uint32_t g){ assert(g==generation); return 1; };
+  tables[1].hold_submission = [](uint32_t g){ assert(g==generation); return 0; };
+  tables[0].block_loss = [](uint32_t,uint32_t,uint32_t){return 1;};
+  tables[1].block_loss = [](uint32_t,uint32_t,uint32_t){return 0;};
+  Fight state;
+  for (double proposal : {70.,70.,-1.,101.,double(NAN)}) {
+    calls=0;
+    other=proposal;
+    state.Begin();
+    sample.clock=99; state.Update(sample);
+    sample.clock=100; state.Update(sample,tables);
+    assert(calls==2 && state.Holding()==generation && generation);
+    assert(state.Clock(77,sample.round,100)==(other==70?70:80));
+    assert(FilterAll(8,2,1,generation,tables)==10);
+    std::swap(tables[0],tables[1]);
+  }
+}
+
 int main() {
   Fight state;
   SampleData input{.match=77, .fighter={50,60}, .mode=3, .phase=-1, .clock=1};
@@ -12,6 +41,7 @@ int main() {
     st.stamina=50+i; st.cap=100;
     for (int z=0; z<7; ++z) { st.current[z]=70+i; st.maximum[z]=90; }
   }
+  SameFrameTwoProviders(input);
   state.Begin();
   state.Update(input);
   assert(!state.Snapshot().live);

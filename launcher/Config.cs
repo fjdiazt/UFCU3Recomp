@@ -12,6 +12,7 @@ public static class Paths
     public static string CompatExe => Path.Combine(Root, "ufc3_compat.exe");
     public static string Config => Path.Combine(Root, "launcher.json");
 
+    public static string Plugins => Path.Combine(Root, "plugins");
     public static string Toml => Path.Combine(Root, "ufc3.toml");
     public static bool IsInstalled => File.Exists(GameExe);
 

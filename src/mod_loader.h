@@ -4,6 +4,10 @@
 #include <cmath>
 #include <filesystem>
 #include <mutex>
+#include <memory>
+#include <optional>
+#include <span>
+#include <vector>
 #include <shared_mutex>
 #include <windows.h>
 #include <shellapi.h>
@@ -12,24 +16,20 @@
 namespace ufc3_mod {
 
 // Only explicit command-line input can select executable code. Ignore saved cvars.
-inline std::filesystem::path ParsePath(const wchar_t* command) {
+using Paths = std::vector<std::filesystem::path>;
+inline std::optional<Paths> ParsePaths(const wchar_t* command) {
   int count = 0;
-  auto args = CommandLineToArgvW(command, &count);
-  std::filesystem::path path;
+  std::unique_ptr<LPWSTR, decltype(&LocalFree)> args(CommandLineToArgvW(command, &count), LocalFree);
+  if (!args) return std::nullopt;
+  Paths paths;
   constexpr std::wstring_view key = L"--ufc3_mod_plugin=";
-  if (!args) return L".";
   for (int i = 1; i < count; ++i) {
-    std::wstring_view arg(args[i]);
-    if (arg.starts_with(L"--ufc3_mod_plugin")) {
-      if (!path.empty() || !arg.starts_with(key) || arg.size() <= key.size()) {
-        path = L".";
-        break;
-      }
-      path = arg.substr(key.size());
-    }
+    std::wstring_view arg(args.get()[i]);
+    if (!arg.starts_with(L"--ufc3_mod_plugin")) continue;
+    if (!arg.starts_with(key) || arg.size() == key.size()) return std::nullopt;
+    paths.emplace_back(arg.substr(key.size()));
   }
-  LocalFree(args);
-  return path;
+  return paths;
 }
 
 inline bool Valid(const Ufc3ModV2& table) {
@@ -39,8 +39,13 @@ inline bool Valid(const Ufc3ModV2& table) {
 
 // Start and stop on the app thread. UI and game callbacks can overlap.
 class Loader {
-  HMODULE module_ = nullptr;
-  Ufc3ControlsV1 controls_{};
+  struct Module {
+    HMODULE handle;
+    bool controls = false;
+    bool ai = false;
+  };
+  std::vector<Module> modules_;
+  std::vector<Ufc3ControlsV1> controls_;
   Ufc3ModV2 ai_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
@@ -51,6 +56,7 @@ class Loader {
     Ufc3ModV2 table{};
     table.size = sizeof(table);
     if (reinterpret_cast<Ufc3InitV2>(fn)(2, &table) != 1) return false;
+    modules_.back().ai = true;
     ai_ = table;  // Include the fixed shutdown prefix even on failed validation.
     return Valid(ai_);
   }
@@ -61,38 +67,78 @@ class Loader {
     using Entry = int32_t(__cdecl*)(uint32_t, Ufc3ControlsV1*);
     if (reinterpret_cast<Entry>(fn)(1, &table) != 1 || table.version != 1 ||
         table.size < sizeof(table) || !table.shutdown) return false;
-    controls_ = table;
+    modules_.back().controls = true;
+    controls_.push_back(table);
     return table.draw && table.block_loss;
   }
 
  public:
   bool Load(const std::filesystem::path& path) {
-    if (path.empty()) return true;
-    std::error_code error;
-    if (module_ || !path.is_absolute() || path.native().starts_with(L"\\") ||
-        path.extension() != L".dll" || !std::filesystem::is_regular_file(path, error)) return false;
-    module_ = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!module_) return false;
-    auto controls = GetProcAddress(module_, "ufc3_mod_controls_v1");
-    auto ai = GetProcAddress(module_, "ufc3_mod_init_v2");
-    if ((!controls && !ai) ||
-        (controls && !InitControls(controls)) ||
-        (ai && !InitAi(ai))) {
-      Stop();  // Drain every negotiated table before unloading the shared DLL.
+    std::string error;
+    return LoadAll(path.empty() ? Paths{} : Paths{path}, error);
+  }
+
+  bool LoadAll(const Paths& paths, std::string& error) {
+    error.clear();
+    if (!modules_.empty()) {
+      error = "plugins already loaded";
       return false;
     }
-    ai_ready_.store(ai != nullptr);
-    ready_.store(controls != nullptr);
+    auto reject = [&](const std::filesystem::path& path, const std::string& reason) {
+      auto utf8 = path.u8string();
+      error = std::string(utf8.begin(), utf8.end()) + ": " + reason;
+      Stop();
+      return false;
+    };
+    for (size_t i = 0; i < paths.size(); ++i) {
+      const auto& path = paths[i];
+      std::error_code ec;
+      if (!path.is_absolute() || path.native().starts_with(L"\\") ||
+          path.extension() != L".dll" || !std::filesystem::is_regular_file(path, ec))
+        return reject(path, "expected an absolute local DLL path");
+      for (size_t j = 0; j < i; ++j) {
+        if (std::filesystem::equivalent(paths[j], path, ec) || ec)
+          return reject(path, "duplicate or inaccessible plugin");
+      }
+    }
+
+    // No callback is published until every interface has negotiated successfully.
+    modules_.reserve(paths.size());
+    controls_.reserve(paths.size());
+    for (const auto& path : paths) {
+      auto handle = LoadLibraryExW(path.c_str(), nullptr,
+          LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+      if (!handle) return reject(path, "LoadLibraryEx failed " + std::to_string(GetLastError()));
+      modules_.push_back({handle});
+      auto controls = GetProcAddress(handle, "ufc3_mod_controls_v1");
+      auto ai = GetProcAddress(handle, "ufc3_mod_init_v2");
+      if (!controls && !ai) return reject(path, "no supported exports");
+      if (ai && ai_.shutdown) return reject(path, "only one AI provider is allowed");
+      if (controls && !InitControls(controls)) return reject(path, "invalid Controls v1 interface");
+      if (ai && !InitAi(ai)) return reject(path, "invalid AI v2 interface");
+    }
+    ai_ready_.store(ai_.shutdown != nullptr);
+    ready_.store(!controls_.empty());
     return true;
   }
 
   bool Ready() const { return ready_.load(); }
 
   template<class F> bool Visit(F fn) {
+    return VisitIndexed([&](size_t, const auto& table) { fn(table); });
+  }
+
+  template<class F> bool VisitIndexed(F fn) {
+    return WithControls([&](auto tables) {
+      for (size_t i = 0; i < tables.size(); ++i) fn(i, tables[i]);
+    });
+  }
+
+  template<class F> bool WithControls(F fn) {
     if (!Ready()) return false;
     std::shared_lock lock(lifetime_);
     if (!Ready()) return false;
-    fn(controls_);
+    fn(std::span<const Ufc3ControlsV1>(controls_));
     return true;
   }
 
@@ -112,13 +158,17 @@ class Loader {
     ready_.store(false);
     ai_ready_.store(false);
     std::scoped_lock lock(lifetime_, ai_guard_);
-    if (!module_) return;
-    if (ai_.shutdown) ai_.shutdown();
-    if (controls_.shutdown) controls_.shutdown();
-    controls_ = {};
+    while (!modules_.empty()) {
+      auto module = modules_.back();
+      if (module.ai && ai_.shutdown) ai_.shutdown();
+      if (module.controls) {
+        controls_.back().shutdown();
+        controls_.pop_back();
+      }
+      FreeLibrary(module.handle);
+      modules_.pop_back();
+    }
     ai_ = {};
-    FreeLibrary(module_);
-    module_ = nullptr;
   }
 };
 

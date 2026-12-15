@@ -568,7 +568,11 @@ class Menu final : public rex::ui::ImGuiDialog {
         }
       };
       ImGui::PushID("native-provider");
-      ufc3_mod::provider.DrawProvider(ui, frame);
+      ufc3_mod::provider.VisitIndexed([&](size_t index, const auto& api) {
+        ImGui::PushID(int(index));
+        api.draw(&ui, &frame);
+        ImGui::PopID();
+      });
       ImGui::PopID();
     }
 

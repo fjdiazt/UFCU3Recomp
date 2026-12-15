@@ -35,3 +35,6 @@ ufc3.toml
 /third_party/XenosRecomp/
 # Pipeline seed (shader content hashes only, no game data) ships with the native build
 !/config/native/pipelines_seed.bin
+
+/tests/launcher/bin/
+/tests/launcher/obj/

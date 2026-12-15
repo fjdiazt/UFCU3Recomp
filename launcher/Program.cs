@@ -42,6 +42,7 @@ static class Program
         {
             try
             {
+                NativeRenderer.RequireNative(NativeRenderer.Available);
                 NativeRenderer.MigrateToml();
                 NativeRenderer.DisableLeftoverReShade();
                 bool force = false;
@@ -53,12 +54,26 @@ static class Program
                         force = true; continue;
                     }
                     int code = NativeRenderer.Wait(NativeRenderer.Launch());
-                    if (code != NativeRenderer.DeviceFailedExitCode && code != NativeRenderer.CacheMissingExitCode) return;
+                    if (PluginLaunch.Rejection(code, NativeRenderer.ReadError()) is string reason)
+                    {
+                        DarkBox.Show(reason, "Plugin failed to load");
+                        Environment.ExitCode = code;
+                        return;
+                    }
+                    if (code != NativeRenderer.DeviceFailedExitCode && code != NativeRenderer.CacheMissingExitCode)
+                    {
+                        Environment.ExitCode = code;
+                        return;
+                    }
                     if (RendererError.ShowGameFailure(code) != DialogResult.Retry) return;
                     force = true;
                 }
             }
-            catch (Exception ex) { DarkBox.Show("Could not start the game: " + ex.Message, "Undisputed Launcher"); }
+            catch (Exception ex)
+            {
+                Environment.ExitCode = 1;
+                DarkBox.Show("Could not start the game: " + ex.Message, "Undisputed Launcher");
+            }
             return;
         }
         NativeRenderer.MigrateToml();   // an older launcher's ufc3_renderer = "emulated" -> native

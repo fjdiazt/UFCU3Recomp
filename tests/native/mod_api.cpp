@@ -4,10 +4,96 @@
 #include <cstdio>
 
 std::atomic<bool> entered, release;
+using namespace ufc3_mod;
+void ParseRepeated() {
+  assert(ParsePaths(L"game") == Paths{});
+  assert(!ParsePaths(L"game --ufc3_mod_plugin="));
+  assert(!ParsePaths(L"game --ufc3_mod_plugin"));
+  assert(!ParsePaths(L"game --ufc3_mod_plugin_bad=x"));
+  auto p = ParsePaths(L"game \"--ufc3_mod_plugin=C:/a b,;=1.dll\" --ufc3_renderer=native --ufc3_mod_plugin=D:/b.dll");
+  assert((p == Paths{L"C:/a b,;=1.dll", L"D:/b.dll"}));
+  assert((ParsePaths(L"game --ufc3_mod_plugin=\"C:/my file.dll\"") == Paths{L"C:/my file.dll"}));
+}
+
+void DrainSet(Loader& host, const Paths& paths) {
+  std::atomic<int> count{};
+  auto wait = [&]{ ++count; while (!release) std::this_thread::yield(); };
+  std::thread draw([&]{ assert(host.WithControls([&](auto tables){ assert(tables.size()==2); wait(); })); });
+  std::thread poll([&]{ assert(host.VisitAi([&](auto&){ wait(); return true; })); });
+  while (count != 2) std::this_thread::yield();
+  std::thread stop([&]{ host.Stop(); });
+  while (host.Ready() || host.AiReady()) std::this_thread::yield();
+  for (auto& path : paths) assert(GetModuleHandleW(path.c_str()));
+  release = true;
+  draw.join(); poll.join(); stop.join(); host.Stop();
+  release = false;
+  for (auto& path : paths) assert(!GetModuleHandleW(path.c_str()));
+}
+
+void IndependentClicks(Loader& host) {
+  static size_t selected;
+  Ufc3FightV1 frame{41,1,{{10,20},{15,20}}};
+  Ufc3UiV1 fake{[](const char*){return 1;},nullptr,
+    [](uint32_t col,const char*,int32_t) { return int(selected==1 && col==0); }};
+  size_t calls=0;
+  host.VisitIndexed([&](size_t index, const auto& table){
+    selected=index;
+    assert(index==calls++);
+    table.draw(&fake,&frame);
+    assert(table.block_loss(41,0,0)==int(index==1));
+  });
+  assert(calls==2);
+}
+
+void ReverseRollback(Loader& host, const Paths& paths) {
+  using Observe = void(*)(void(*)(int), int);
+  static std::vector<int> order;
+  HMODULE refs[2]{};
+  for (int i=0; i<2; ++i) {
+    refs[i]=LoadLibraryW(paths[i].c_str());
+    assert(refs[i]);
+    auto observe=reinterpret_cast<Observe>(GetProcAddress(refs[i],"ObserveStop"));
+    assert(observe);
+    observe([](int tag){ order.push_back(tag); },i);
+  }
+  std::string error;
+  SetEnvironmentVariableA("UFC3_PROBE","ai-null");
+  assert(!host.LoadAll(paths,error) && !host.Ready() && !host.AiReady());
+  SetEnvironmentVariableA("UFC3_PROBE",nullptr);
+  assert((order == std::vector<int>{1,0}));
+  for (auto ref : refs) FreeLibrary(ref);
+  for (auto& path : paths) assert(!GetModuleHandleW(path.c_str()));
+}
+
+void AtomicLoad(std::filesystem::path a) {
+  auto dir = a.parent_path();
+  auto b = dir / L"other, controls.dll", ai = dir / L"ai.dll", both = dir / L"both.dll";
+  auto alias = dir / L"alias.dll";
+  std::filesystem::copy_file(a,b,std::filesystem::copy_options::overwrite_existing);
+  if (!std::filesystem::exists(alias)) std::filesystem::create_hard_link(a,alias);
+  Loader host;
+  std::string error;
+  for (auto paths : {Paths{a,b,ai}, Paths{ai,b,a}, Paths{both,a}}) {
+    assert(host.LoadAll(paths,error) && host.Ready() && host.AiReady());
+    IndependentClicks(host);
+    DrainSet(host,paths);
+  }
+  for (auto bad : Paths{ai,dir/L"BOTH.dll",L"relative.dll",L"\\\\server\\a.dll",dir/L"missing.dll"}) {
+    assert(!host.LoadAll({both,bad},error) && !error.empty());
+    assert(!host.Ready() && !host.AiReady() && !GetModuleHandleW(both.c_str()));
+  }
+  assert(!host.LoadAll({a,alias},error));
+  std::filesystem::remove(alias);
+  ReverseRollback(host,{a,both});
+  std::filesystem::remove(b);
+}
+
 int main(int argc, char** argv) {
   assert(argc == 2);
   ufc3_mod::Loader host;
   std::filesystem::path path(argv[1]);
+  ParseRepeated();
+  AtomicLoad(path);
   assert(host.Load({}) && !host.Ready() && !GetModuleHandleW(path.c_str()));
   static int clicks = 0;
   Ufc3FightV1 frame{41,1,{{10,20},{15,20}}};
@@ -23,9 +109,6 @@ int main(int argc, char** argv) {
   assert(host.Load(path.parent_path() / "ai.dll") && !host.Ready() && host.AiReady());
   assert(!host.Visit([](auto&){ assert(false); }));
   host.Stop();
-  assert(ufc3_mod::ParsePath(L"game --ufc3_mod_plugin=\"C:/my file.dll\"") == L"C:/my file.dll");
-  assert(ufc3_mod::ParsePath(L"game").empty());
-  assert(ufc3_mod::ParsePath(L"game --ufc3_mod_plugin=") == L".");
   for (auto mode : {"short","version","null","reject"}) {
     SetEnvironmentVariableA("UFC3_PROBE", mode);
     assert(!host.Load(path));

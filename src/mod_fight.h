@@ -26,6 +26,13 @@ inline uint32_t Filter(uint32_t mask, uint32_t side, uint32_t resource, uint32_t
   return block(generation, side == 2 ? 0 : 1, resource) == 1 ? mask | side : mask;
 }
 
+inline uint32_t FilterAll(uint32_t mask, uint32_t side, uint32_t resource, uint32_t generation,
+                          std::span<const Ufc3ControlsV1> controls) {
+  for (const auto& api : controls)
+    mask = Filter(mask, side, resource, generation, api.block_loss);
+  return mask;
+}
+
 inline double Adjusted(double raw, double proposed) {
   return std::isfinite(proposed) && proposed >= 0 && proposed <= raw ? proposed : raw;
 }
@@ -55,6 +62,13 @@ class Fight {
 
   void Update(const SampleData& s, decltype(Ufc3ControlsV1::round_elapsed) elapsed = nullptr,
               decltype(Ufc3ControlsV1::hold_submission) hold = nullptr) {
+    Ufc3ControlsV1 api{};
+    api.round_elapsed = elapsed;
+    api.hold_submission = hold;
+    Update(s, std::span(&api, 1));
+  }
+
+  void Update(const SampleData& s, std::span<const Ufc3ControlsV1> controls) {
     std::lock_guard lock(guard_);
     if (!armed_) return;
     // Setup may still expose the previous fight's result before the first live tick.
@@ -77,14 +91,25 @@ class Fight {
     if (s.round != last_.round) offset_ = 0;
     last_ = s;
     // A transient invalid fighter reading must not advance the bell to raw time.
-    if (live && elapsed)
-      offset_ = s.clock - Adjusted(s.clock, elapsed(serial_, s.round, s.clock));
+    if (live) {
+      double elapsed = s.clock;
+      for (const auto& api : controls) {
+        if (!api.round_elapsed) continue;
+        double proposal = Adjusted(s.clock, api.round_elapsed(serial_, s.round, s.clock));
+        if (proposal < elapsed) elapsed = proposal;
+      }
+      offset_ = s.clock - elapsed;
+    }
     if (!ValidStats(s.stats[0]) || !ValidStats(s.stats[1])) {
       frame_ = {};
       return;
     }
     frame_ = {serial_, live, {s.stats[1], s.stats[0]}};
-    holding_ = live && hold && hold(serial_) == 1;
+    holding_ = false;
+    if (live) {
+      for (const auto& api : controls)
+        if (api.hold_submission && api.hold_submission(serial_) == 1) holding_ = true;
+    }
   }
 
   Ufc3FightV1 Snapshot() {

@@ -5,6 +5,9 @@ public class SettingsTab : ILauncherTab
 {
     readonly FlowLayoutPanel col = Ui.Column();
     readonly Label status = Ui.Text("");
+    readonly PluginsSection plugins = new(PluginStore.Local, message =>
+        MessageBox.Show(message, "Plugins", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes);
     bool loading;
 
     readonly DarkCombo scale = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = Theme.S(260) };
@@ -30,7 +33,7 @@ public class SettingsTab : ILauncherTab
     public SettingsTab()
     {
         col.Controls.Add(Ui.Head("Game settings"));
-        col.Controls.Add(Ui.Text("Saved to ufc3.toml next to the game. Other settings in that file are left alone. Takes effect the next time you start the game."));
+        col.Controls.Add(Ui.Text("Game options are saved to ufc3.toml. Plugin approvals are saved separately. Other settings in that file are left alone. Takes effect the next time you start the game."));
 
         col.Controls.Add(Ui.Head("Graphics"));
         scale.Items.AddRange(ScaleNames);
@@ -95,6 +98,7 @@ public class SettingsTab : ILauncherTab
         col.Controls.Add(music);
 
         col.Controls.Add(status);
+        plugins.Attach(col);
     }
 
     /// <summary>Automatic, then every card Windows lists. A saved name that isn't listed (another PC, a
@@ -182,5 +186,6 @@ public class SettingsTab : ILauncherTab
         cap.Value = Math.Clamp(t.GetInt("ufc3_roster_cap", 1024), 0, 4096);
         status.Text = File.Exists(Paths.Toml) ? "" : "ufc3.toml does not exist yet: it is created when you change something here.";
         loading = false;
+        plugins.RefreshRows();
     }
 }

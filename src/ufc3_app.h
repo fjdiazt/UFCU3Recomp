@@ -21,7 +21,6 @@ inline void ConfigureFonts(ImFontAtlas* atlas);  // src/pride_matchup.h
 #include <atomic>
 #include <thread>
 #include "mod_loader.h"
-REXCVAR_DEFINE_STRING(ufc3_mod_plugin, "", "ufc3", "Explicit native plugin DLL (command line only)");
 #if defined(UFC3_NATIVE_HOOKS)
 #include <atomic>
 #include <cstdlib>
@@ -324,14 +323,25 @@ class Ufc3App : public rex::ReXApp {
 #endif
 
   void OnPreLaunchModule() override {
-    const auto plugin = ufc3_mod::ParsePath(GetCommandLineW());
+    const auto plugins = ufc3_mod::ParsePaths(GetCommandLineW());
+    std::string error = plugins ? "native renderer required" : "malformed --ufc3_mod_plugin argument";
+    if (!plugins || !plugins->empty()) {
 #if defined(UFC3_NATIVE_HOOKS)
-    if (!plugin.empty() && (!g_ufc3_native || !ufc3_mod::provider.Load(plugin))) {
-#else
-    if (!plugin.empty()) {
+      if (plugins && g_ufc3_native && ufc3_mod::provider.LoadAll(*plugins, error)) {
+        for (size_t i = 0; i < plugins->size(); ++i) {
+          auto path = (*plugins)[i].u8string();
+          REXLOG_INFO("[plugin] loaded {}: {}", i + 1, std::string(path.begin(), path.end()));
+        }
+      } else
 #endif
-      REXLOG_ERROR("[plugin] rejected explicit plugin request");
-      std::exit(EXIT_FAILURE);
+      {
+        REXLOG_ERROR("[plugin] rejected {}", error);
+#if defined(UFC3_NATIVE_HOOKS)
+        ufc3_renderer_fail::Fail(ufc3_renderer_fail::kPluginFailed, error);
+#else
+        std::exit(EXIT_FAILURE);
+#endif
+      }
     }
     ufc3_direct::Arm();
 #if defined(UFC3_NATIVE_HOOKS)
