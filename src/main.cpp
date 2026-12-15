@@ -2,6 +2,7 @@
 
 #include "generated/default/ufc3_init.h"
 
+#include "mod_loader.h"
 #include "ufc3_app.h"
 void ufc3_direct_intro(PPCContext&, uint8_t*);
 void ufc3_direct_movie(PPCContext&, uint8_t*);

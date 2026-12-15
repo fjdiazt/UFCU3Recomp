@@ -316,6 +316,10 @@ class Ufc3App : public rex::ReXApp {
   }
 
   void OnPreLaunchModule() override {
+    if (!ufc3_mod::Start()) {
+      REXLOG_ERROR("[plugin] rejected explicit plugin request");
+      std::exit(EXIT_FAILURE);
+    }
     ufc3_direct::Arm();
     if (!g_ufc3_native)
       return;
@@ -405,6 +409,7 @@ class Ufc3App : public rex::ReXApp {
   }
 
   void OnShutdown() override {
+    ufc3_mod::Stop();
     ufc3_reveal::Shutdown();
     overlay_drawer_ = nullptr;
   }
