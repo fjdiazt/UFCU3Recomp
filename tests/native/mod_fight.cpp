@@ -81,7 +81,26 @@ int main() {
   state.Update(input, [](uint32_t,uint32_t,double t){return t-100;});
   assert(state.Clock(77,input.round,300000)==299900);
   assert(state.Clock(77,input.round+1,300000)==300000);
+  bad=input;
+  bad.stats[0].stamina=NAN;
+  ++bad.clock;
+  state.Update(bad, [](uint32_t,uint32_t,double){return 299900.;});
+  assert(!state.Snapshot().generation && !state.Eligible(77,60,2));
+  assert(state.Clock(77,input.round,300001)==299900);
+  input.clock=bad.clock;
+  static unsigned calls;
+  auto hold=[](uint32_t)->int32_t { ++calls; return 1; };
+  ++input.clock;
+  state.Update(input,nullptr,hold);
+  assert(state.Holding() && state.Holding() && calls==1);
+  input.paused=true;
+  state.Update(input,nullptr,hold);
+  assert(!state.Holding() && calls==1);
+  input.paused=false;
+  ++input.clock;
+  state.Update(input,nullptr,hold);
+  assert(state.Holding() && calls==2);
   state.Begin();
-  assert(state.Clock(77,input.round,300000)==300000);
+  assert(!state.Holding() && state.Clock(77,input.round,300000)==300000);
   puts("fight lifecycle, snapshots and filters passed");
 }

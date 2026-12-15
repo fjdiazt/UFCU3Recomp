@@ -534,6 +534,10 @@ class Menu final : public rex::ui::ImGuiDialog {
     }
 
     if (ufc3_mod::provider.Ready()) {
+      const auto frame = ufc3_mod::Snapshot();
+      // Keep the header stable but invalidate a pending checkbox press on rematch.
+      static thread_local uint32_t generation;
+      generation = frame.generation;
       static const Ufc3UiV1 ui{
         [](const char* label) -> int32_t { return ImGui::CollapsingHeader(label); },
         [](const char* left, const char* right) {
@@ -550,6 +554,7 @@ class Menu final : public rex::ui::ImGuiDialog {
             ImGui::TextUnformatted(label);
           }
           if (column < 2) ImGui::SameLine(ImGui::GetWindowWidth() * (column ? 0.74f : 0.50f));
+          ImGui::PushID(int(generation));
           ImGui::PushID(int(column));
           ImGui::PushID(label);
           bool value = checked == 1 || checked == -2;
@@ -558,11 +563,12 @@ class Menu final : public rex::ui::ImGuiDialog {
           ImGui::EndDisabled();
           ImGui::PopID();
           ImGui::PopID();
+          ImGui::PopID();
           return value;
         }
       };
       ImGui::PushID("native-provider");
-      ufc3_mod::provider.DrawProvider(ui, ufc3_mod::Snapshot());
+      ufc3_mod::provider.DrawProvider(ui, frame);
       ImGui::PopID();
     }
 

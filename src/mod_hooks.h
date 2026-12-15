@@ -49,7 +49,7 @@ inline SampleData Decode(uint8_t* base) {
 }
 
 void Sample(uint8_t* base) {
-  provider.Visit([&](const auto& api) { fight.Update(Decode(base), api.round_elapsed); });
+  provider.Visit([&](const auto& api) { fight.Update(Decode(base), api.round_elapsed, api.hold_submission); });
 }
 
 inline bool Live(uint8_t* base, uint32_t m) {
@@ -68,22 +68,19 @@ inline void Loss(PPCRegister& mask, unsigned side, uint32_t p, uint32_t m, unsig
 
 inline bool Hold(uint32_t root) {
   if (!provider.Ready()) return false;
+  const auto held = fight.Holding();
+  if (!held) return false;
   auto base = REX_KERNEL_MEMORY()->virtual_membase();
   auto m = L32(base,ufc3_titles::kMatchPtr);
   if (!Live(base,m) || !Range(base,root,308)) return false;
   for (unsigned i = 0; i < 2; ++i) {
     auto p = L32(base,m+380+4*i);
     auto generation = fight.Eligible(m,p,i+1);
-    if (!generation || !Identity(base,m,p,i) || !Range(base,p,21804)) continue;
+    if (generation != held || !Identity(base,m,p,i) || !Range(base,p,21804)) continue;
     auto owner = L32(base,p+21800);
     if (!Range(base,owner,1260) || owner+952 != root) continue;
-    if (!L32(base,root+304) || L32(base,root+300) != 1 ||
-        !Unresolved(int32_t(L32(base,root+148)),std::bit_cast<float>(L32(base,root+284)))) return false;
-    bool hold = false;
-    provider.Visit([&](const auto& api) {
-      hold = api.hold_submission && api.hold_submission(generation) == 1;
-    });
-    return hold;
+    return L32(base,root+304) && L32(base,root+300) == 1 &&
+           Unresolved(int32_t(L32(base,root+148)),std::bit_cast<float>(L32(base,root+284)));
   }
   return false;
 }

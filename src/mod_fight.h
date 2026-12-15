@@ -39,7 +39,7 @@ class Fight {
   Ufc3FightV1 frame_{};
   SampleData last_{};
   uint32_t serial_{};
-  bool armed_{};
+  bool armed_{}, holding_{};
   double offset_{};
 
  public:
@@ -52,7 +52,8 @@ class Fight {
     offset_ = 0;
   }
 
-  void Update(const SampleData& s, decltype(Ufc3ControlsV1::round_elapsed) elapsed = nullptr) {
+  void Update(const SampleData& s, decltype(Ufc3ControlsV1::round_elapsed) elapsed = nullptr,
+              decltype(Ufc3ControlsV1::hold_submission) hold = nullptr) {
     std::lock_guard lock(guard_);
     if (!armed_) return;
     const bool changed = last_.match && (s.match != last_.match ||
@@ -67,13 +68,15 @@ class Fight {
                       s.clock > last_.clock && last_.clock >= 0;
     if (s.round != last_.round) offset_ = 0;
     last_ = s;
+    // A transient invalid fighter reading must not advance the bell to raw time.
+    if (live && elapsed)
+      offset_ = s.clock - Adjusted(s.clock, elapsed(serial_, s.round, s.clock));
     if (!ValidStats(s.stats[0]) || !ValidStats(s.stats[1])) {
       frame_ = {};
       return;
     }
     frame_ = {serial_, live, {s.stats[1], s.stats[0]}};
-    if (live && elapsed)
-      offset_ = s.clock - Adjusted(s.clock, elapsed(serial_, s.round, s.clock));
+    holding_ = live && hold && hold(serial_) == 1;
   }
 
   Ufc3FightV1 Snapshot() {
@@ -83,8 +86,13 @@ class Fight {
 
   double Clock(uint32_t match, uint32_t round, double raw) {
     std::lock_guard lock(guard_);
-    if (!frame_.generation || last_.match != match || last_.round != round || !offset_) return raw;
+    if (!armed_ || last_.match != match || last_.round != round || !offset_) return raw;
     return raw > offset_ ? raw - offset_ : 0;
+  }
+
+  uint32_t Holding() {
+    std::lock_guard lock(guard_);
+    return frame_.live && holding_ ? frame_.generation : 0;
   }
 
   uint32_t Eligible(uint32_t match, uint32_t fighter, uint32_t side) {
