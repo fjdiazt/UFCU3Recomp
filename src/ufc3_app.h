@@ -26,6 +26,8 @@ inline void ConfigureFonts(ImFontAtlas* atlas);  // src/pride_matchup.h
 #include "gpu/device.h"
 #include "gpu/imgui_overlay_drawer.h"
 #include "native/ufc_settings_menu.h"
+#include "mod_loader.h"
+REXCVAR_DEFINE_STRING(ufc3_mod_plugin, "", "ufc3", "Explicit native plugin DLL (command line only)");
 #include "native/renderer_fail.h"
 void SvrInstallCrashTrace(const char* trace_dir);  // src/native/crash_trace.cpp
 uint64_t SvrSetTestCpuMask(uint64_t mask);          // src/native/display_size.cpp
@@ -391,6 +393,11 @@ class Ufc3App : public rex::ReXApp {
   // F4 / pad Back + Start: our settings menu instead of the SDK's, whose SaveConfig rewrote ufc3.toml
   // (src/native/ufc_settings_menu.cpp). Runs after the SDK set its bind and pad hook. Emulated keeps the SDK menu.
   void OnPostSetup() override {
+    const auto plugin = ufc3_mod::ParsePath(GetCommandLineW());
+    if (!plugin.empty() && (!g_ufc3_native || !ufc3_mod::provider.Load(plugin))) {
+      REXLOG_ERROR("Native plugin failed to load. Check renderer, absolute path and API version.");
+      std::exit(3);
+    }
     if (g_ufc3_native) ufc3_settings_menu::Install(window());
   }
   // Runs before the renderer is latched (fonts are set up with the overlays), so both renderers bake them;
@@ -402,6 +409,7 @@ class Ufc3App : public rex::ReXApp {
   }
 
   void OnShutdown() override {
+    ufc3_mod::provider.Stop();
     ufc3_reveal::Shutdown();
     overlay_drawer_ = nullptr;
   }
