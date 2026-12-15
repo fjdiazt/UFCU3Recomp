@@ -38,7 +38,7 @@ typedef struct Ufc3UiV1 {
 typedef struct Ufc3ControlsV1 {
   uint32_t size, version;
   void (__cdecl *draw)(const Ufc3UiV1*, const Ufc3FightV1*);
-  // 0 stamina, 1..7 zone health. Only 1 requests protection.
+  // 0 current stamina, 1..7 zone health, 8 stamina ceiling. Only 1 requests protection.
   int32_t (__cdecl *block_loss)(uint32_t generation, uint32_t role, uint32_t resource);
   void (__cdecl *shutdown)();
   double (__cdecl *round_elapsed)(uint32_t generation, uint32_t round, double elapsed_ticks);

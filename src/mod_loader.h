@@ -40,10 +40,13 @@ class Loader {
 
   template<class T>
   bool Init(FARPROC fn, T& table) {
-    table.size = sizeof(T);
+    T candidate{};
+    candidate.size = sizeof(T);
     using Entry = int32_t(__cdecl*)(uint32_t, T*);
-    return reinterpret_cast<Entry>(fn)(1, &table) == 1 && table.version == 1 &&
-           table.size >= sizeof(T) && table.shutdown;
+    if (reinterpret_cast<Entry>(fn)(1, &candidate) != 1 || candidate.version != 1 ||
+        candidate.size < sizeof(T) || !candidate.shutdown) return false;
+    table = candidate;
+    return true;
   }
 
  public:
@@ -56,16 +59,14 @@ class Loader {
     if (!module_) return false;
     auto controls = GetProcAddress(module_, "ufc3_mod_controls_v1");
     auto ai = GetProcAddress(module_, "ufc3_mod_init_v1");
-    if (controls && Init(controls, controls_) && controls_.draw && controls_.block_loss) {
-      ready_.store(true);
-      return true;
+    if ((!controls && !ai) ||
+        (controls && (!Init(controls, controls_) || !controls_.draw || !controls_.block_loss)) ||
+        (ai && (!Init(ai, ai_) || !ai_.on_frame || !ai_.on_poll))) {
+      Stop();  // Drain every negotiated table before unloading the shared DLL.
+      return false;
     }
-    if (!controls && ai && Init(ai, ai_) && ai_.on_frame && ai_.on_poll) return true;
-    controls_ = {};
-    ai_ = {};
-    FreeLibrary(module_);
-    module_ = nullptr;
-    return false;
+    ready_.store(controls != nullptr);
+    return true;
   }
 
   bool Ready() const { return ready_.load(); }
@@ -86,8 +87,8 @@ class Loader {
     ready_.store(false);
     std::unique_lock lock(lifetime_);
     if (!module_) return;
-    if (controls_.shutdown) controls_.shutdown();
     if (ai_.shutdown) ai_.shutdown();
+    if (controls_.shutdown) controls_.shutdown();
     controls_ = {};
     ai_ = {};
     FreeLibrary(module_);

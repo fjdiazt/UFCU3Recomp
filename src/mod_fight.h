@@ -22,7 +22,7 @@ inline bool ValidStats(const Ufc3StatsV1& s) {
 
 inline uint32_t Filter(uint32_t mask, uint32_t side, uint32_t resource, uint32_t generation,
                        decltype(Ufc3ControlsV1::block_loss) block) {
-  if (!generation || !block || (side != 1 && side != 2) || resource > 7) return mask;
+  if (!generation || !block || (side != 1 && side != 2) || resource > 8) return mask;
   return block(generation, side == 2 ? 0 : 1, resource) == 1 ? mask | side : mask;
 }
 
@@ -39,7 +39,7 @@ class Fight {
   Ufc3FightV1 frame_{};
   SampleData last_{};
   uint32_t serial_{};
-  bool armed_{}, holding_{};
+  bool armed_{}, seen_live_{}, holding_{};
   double offset_{};
 
  public:
@@ -47,6 +47,7 @@ class Fight {
     std::lock_guard lock(guard_);
     ++serial_;
     armed_ = true;
+    seen_live_ = false;
     frame_ = {};
     last_ = {};
     offset_ = 0;
@@ -56,6 +57,12 @@ class Fight {
               decltype(Ufc3ControlsV1::hold_submission) hold = nullptr) {
     std::lock_guard lock(guard_);
     if (!armed_) return;
+    // Setup may still expose the previous fight's result before the first live tick.
+    if (s.ended && !seen_live_) {
+      last_ = {};
+      frame_ = {};
+      return;
+    }
     const bool changed = last_.match && (s.match != last_.match ||
         s.fighter[0] != last_.fighter[0] || s.fighter[1] != last_.fighter[1]);
     if (changed || s.mode != 3 || s.ended || !s.match || !s.fighter[0] ||
@@ -66,6 +73,7 @@ class Fight {
     }
     const bool live = last_.match && s.phase == -1 && !s.paused && s.round == last_.round &&
                       s.clock > last_.clock && last_.clock >= 0;
+    if (live) seen_live_ = true;
     if (s.round != last_.round) offset_ = 0;
     last_ = s;
     // A transient invalid fighter reading must not advance the bell to raw time.

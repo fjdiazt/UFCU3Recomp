@@ -363,7 +363,7 @@ registers = ["r5"]
 
 [[midasm_hook]]
 address = 0x82C79BE4
-name = "ufc3_mod_stamina"
+name = "ufc3_mod_stamina_cap"
 registers = ["r8", "r9", "r3", "r11"]
 
 [[midasm_hook]]

@@ -30,7 +30,7 @@ inline SampleData Decode(uint8_t* base) {
   s.clock = std::bit_cast<float>(L32(base,m+15832));
   s.phase = int32_t(L32(base,m+15632));
   s.paused = L32(base,m+712) != 0;
-  s.ended = s.phase >= 10000 || (s.phase >= 200 && s.phase < 400) ||
+  s.ended = L32(base,m+ufc3_titles::kEndType) || s.phase >= 10000 || (s.phase >= 200 && s.phase < 400) ||
             (s.phase >= 500 && s.phase < 600);
   for (unsigned i = 0; i < 2; ++i) {
     auto p = s.fighter[i] = L32(base,m+380+4*i);
@@ -53,7 +53,8 @@ void Sample(uint8_t* base) {
 }
 
 inline bool Live(uint8_t* base, uint32_t m) {
-  return Exhibition(base,m) && L32(base,m+15632) == UINT32_MAX && !L32(base,m+712);
+  return Exhibition(base,m) && L32(base,m+15632) == UINT32_MAX &&
+         !L32(base,m+712) && !L32(base,m+ufc3_titles::kEndType);
 }
 
 inline void Loss(PPCRegister& mask, unsigned side, uint32_t p, uint32_t m, unsigned resource) {
@@ -86,6 +87,10 @@ inline bool Hold(uint32_t root) {
 }
 } // namespace ufc3_mod
 
+void ufc3_mod_stamina_cap(PPCRegister& mask, PPCRegister& bit, PPCRegister& fighter, PPCRegister& match) {
+  ufc3_mod::Loss(mask,bit.u32,fighter.u32,match.u32,8);
+}
+
 void ufc3_mod_stamina(PPCRegister& mask, PPCRegister& bit, PPCRegister& fighter, PPCRegister& match) {
   ufc3_mod::Loss(mask,bit.u32,fighter.u32,match.u32,0);
 }
@@ -99,7 +104,7 @@ void ufc3_mod_zone(PPCRegister& mask, PPCRegister& bit, PPCRegister& fighter, PP
 void ufc3_mod_round_clock(PPCRegister& elapsed, PPCRegister& match) {
   if (!ufc3_mod::provider.Ready()) return;
   auto base = REX_KERNEL_MEMORY()->virtual_membase();
-  if (ufc3_mod::Exhibition(base,match.u32))
+  if (ufc3_mod::Exhibition(base,match.u32) && !ufc3_mod::L32(base,match.u32+ufc3_titles::kEndType))
     elapsed.f64 = ufc3_mod::fight.Clock(match.u32,ufc3_mod::L32(base,match.u32+732),elapsed.f64);
 }
 

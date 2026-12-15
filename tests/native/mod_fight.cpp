@@ -44,6 +44,18 @@ int main() {
   auto bad=input; bad.stats[0].cap=NAN; reject(bad);
   bad=input; bad.stats[1].current[1]=91; reject(bad);
   bad=input; bad.fighter[1]=0; reject(bad);
+  // A stale result during setup must not disable a fresh fight.
+  state.Begin();
+  state.Update(input);
+  bad=input; bad.ended=true;
+  state.Update(bad);
+  state.Update(input); input.clock++; state.Update(input);
+  assert(state.Snapshot().live);
+  bad=input; bad.ended=true; bad.clock++;
+  state.Update(bad);
+  assert(!state.Snapshot().generation && !state.Eligible(77,60,2));
+  input.clock+=2; state.Update(input);
+  assert(!state.Snapshot().generation);
   state.Begin(); state.Update(input); input.clock++; state.Update(input);
   bad=input; bad.fighter[1]++; bad.clock++; state.Update(bad);
   assert(!state.Snapshot().generation);
@@ -68,7 +80,9 @@ int main() {
   assert(Filter(0,2,0,41,block)==0);
   assert(Filter(0,2,1,42,block)==0);
   assert(Filter(8,3,1,41,block)==8);
-  assert(Filter(8,2,8,41,block)==8);
+  auto cap=[](uint32_t,uint32_t,uint32_t r){return int32_t(r==8);};
+  assert(Filter(8,2,8,41,cap)==10 && Filter(8,2,0,41,cap)==8);
+  assert(Filter(8,2,9,41,[](uint32_t,uint32_t,uint32_t){return 1;})==8);
   assert(Filter(8,2,1,41,nullptr)==8);
   assert(Filter(8,2,1,41,[](uint32_t,uint32_t,uint32_t){return 2;})==8);
   assert(Adjusted(100, 80)==80 && Adjusted(100, NAN)==100);

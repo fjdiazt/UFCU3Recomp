@@ -500,7 +500,7 @@ class Menu final : public rex::ui::ImGuiDialog {
     ImGui::SameLine(0, 14.0f * s);
     ImGui::SetCursorPosY(y0 + (title_px - text_px) * 0.8f);
     ImGui::TextColored(V(kMuted), "Undisputed Ultimate Edition");
-    const float title_bottom = wpos.y + y0 + title_px + ImGui::GetStyle().WindowPadding.y * 0.8f;
+    const float title_bottom = wpos.y + y0 - ImGui::GetScrollY() + title_px + ImGui::GetStyle().WindowPadding.y * 0.8f;
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, title_bottom + 12.0f * s));
 
     const float value_x = 300.0f * s;
@@ -597,11 +597,15 @@ class Menu final : public rex::ui::ImGuiDialog {
     // Bands behind the content, full window width (last frame's size while auto-resizing).
     dl->ChannelsSetCurrent(0);
     const float w = ImGui::GetWindowWidth(), h = ImGui::GetWindowHeight();
-    dl->AddRectFilled(wpos, ImVec2(wpos.x + w, title_bottom), U(kSide), rounding, ImDrawFlags_RoundCornersTop);
-    dl->AddLine(ImVec2(wpos.x, title_bottom), ImVec2(wpos.x + w, title_bottom), U(kLine), 1.0f);
-    dl->AddRectFilled(ImVec2(wpos.x, footer_top), ImVec2(wpos.x + w, wpos.y + h), U(kSide), rounding,
-                      ImDrawFlags_RoundCornersBottom);
-    dl->AddLine(ImVec2(wpos.x, footer_top), ImVec2(wpos.x + w, footer_top), U(kLine), 1.0f);
+    if (title_bottom > wpos.y) {
+      dl->AddRectFilled(wpos, ImVec2(wpos.x + w, title_bottom), U(kSide), rounding, ImDrawFlags_RoundCornersTop);
+      dl->AddLine(ImVec2(wpos.x, title_bottom), ImVec2(wpos.x + w, title_bottom), U(kLine), 1.0f);
+    }
+    if (footer_top < wpos.y + h) {
+      dl->AddRectFilled(ImVec2(wpos.x, footer_top), ImVec2(wpos.x + w, wpos.y + h), U(kSide), rounding,
+                        ImDrawFlags_RoundCornersBottom);
+      dl->AddLine(ImVec2(wpos.x, footer_top), ImVec2(wpos.x + w, footer_top), U(kLine), 1.0f);
+    }
     dl->ChannelsMerge();
   }
 

@@ -31,12 +31,31 @@ int main(int argc, char** argv) {
     assert(!host.Load(path));
     assert(!GetModuleHandleW(path.c_str()));
   }
+  using Track = void(*)(std::atomic<int>*,std::atomic<int>*);
+  const auto both = path.parent_path() / "both.dll";
+  struct Case { const char* mode; int controls_stops, ai_stops; };
+  for (auto test : {Case{nullptr,1,1}, Case{"null",1,0}, Case{"ai-null",1,1},
+                    Case{"reject",0,0}, Case{"short",0,0}, Case{"version",0,0}}) {
+    // Keep a reference to observe shutdown even when Load rejects one export.
+    HMODULE probe = LoadLibraryW(both.c_str());
+    assert(probe);
+    std::atomic<int> controls{0}, ai{0};
+    reinterpret_cast<Track>(GetProcAddress(probe,"Track"))(&controls,&ai);
+    SetEnvironmentVariableA("UFC3_PROBE", test.mode);
+    assert(host.Load(both) == (test.mode == nullptr));
+    assert(host.Ready() == (test.mode == nullptr));
+    host.Stop();
+    assert(controls == test.controls_stops);
+    assert(ai == test.ai_stops);
+    FreeLibrary(probe);
+    assert(!GetModuleHandleW(both.c_str()));
+  }
   SetEnvironmentVariableA("UFC3_PROBE", nullptr);
   assert(host.Load(path) && host.Ready());
   std::atomic<int> stops{0};
   auto module = GetModuleHandleW(path.c_str());
   assert(module);
-  reinterpret_cast<void(*)(std::atomic<int>*)>(GetProcAddress(module,"Track"))(&stops);
+  reinterpret_cast<Track>(GetProcAddress(module,"Track"))(&stops,nullptr);
   host.DrawProvider(fake,frame);
   assert(clicks==2);
   host.Visit([](auto& api) { assert(!api.block_loss(41,0,0) && api.block_loss(41,1,0)); });
