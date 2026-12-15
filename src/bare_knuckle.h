@@ -209,6 +209,7 @@ void ufc3_legend_OnMatchTick(uint8_t* base);  // legend_fights.h: the legend fig
 extern "C" REX_FUNC(sub_82CF1A18) {
   ufc3_bk::g_match_tick.store(GetTickCount64(), std::memory_order_relaxed);
   __imp__sub_82CF1A18(ctx, base);
+  ufc3_mod::Sample(base);
   ufc3_titles_OnMatchTick(base);
   ufc3_legend_OnMatchTick(base);
   ufc3_cutlook_OnMatchTick(ctx, base);

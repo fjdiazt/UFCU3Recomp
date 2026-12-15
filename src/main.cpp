@@ -3,6 +3,7 @@
 #include "generated/default/ufc3_init.h"
 
 #include "ufc3_app.h"
+#include "mod_fight.h"
 #include "first_run_save.h"
 #include "import_trace.h"
 #include "save_guard.h"
@@ -58,5 +59,7 @@
 #include "ai_act_rules.h"  // per-fighter CPU strike choice (Player.Act rules from the legend pack file; off without it)
 #include "move_trace.h"  // R1: move -> clip -> hit trace + per-fighter clip swap (ufc3_move_trace / ufc3_move_clip_swap, off)
 #include "subwheel_trace.h"  // SUBWHEEL-BARS-EXE: callers of 2D quad draws (ufc3_subwheel_trace, off)
+
+#include "mod_hooks.h"
 
 REX_DEFINE_APP(ufc3, Ufc3App::Create)

@@ -360,3 +360,65 @@ registers = ["r5"]
 address = 0x82EF25A4
 name = "ufc3_rules_energy_r5"
 registers = ["r5"]
+
+[[midasm_hook]]
+address = 0x82C79BE4
+name = "ufc3_mod_stamina"
+registers = ["r8", "r9", "r3", "r11"]
+
+[[midasm_hook]]
+address = 0x82C79E08
+name = "ufc3_mod_stamina"
+registers = ["r8", "r9", "r3", "r11"]
+
+[[midasm_hook]]
+address = 0x82C76384
+name = "ufc3_mod_zone"
+registers = ["r8", "r9", "r3", "r11", "r4", "r5"]
+
+[[midasm_hook]]
+address = 0x82B860B4
+name = "ufc3_mod_round_clock"
+registers = ["f0", "r3"]
+
+[[midasm_hook]]
+address = 0x82B7E100
+name = "ufc3_mod_round_clock"
+registers = ["f0", "r3"]
+
+[[midasm_hook]]
+address = 0x82B7F128
+name = "ufc3_mod_round_clock"
+registers = ["f0", "r3"]
+
+[[midasm_hook]]
+address = 0x82B7F020
+name = "ufc3_mod_round_clock"
+registers = ["f0", "r3"]
+
+[[midasm_hook]]
+address = 0x82CF5B74
+name = "ufc3_mod_wheel_step"
+registers = ["f1", "r3"]
+
+[[midasm_hook]]
+address = 0x82CF5BA0
+name = "ufc3_mod_wheel_step"
+registers = ["f13", "r3"]
+
+[[midasm_hook]]
+address = 0x82CF5BC4
+name = "ufc3_mod_wheel_step"
+registers = ["f0", "r3"]
+
+[[midasm_hook]]
+address = 0x82CF78D0
+name = "ufc3_mod_wheel_hold"
+registers = ["r31"]
+jump_address_on_true = 0x82CF79E4
+
+[[midasm_hook]]
+address = 0x82CF7A6C
+name = "ufc3_mod_wheel_hold"
+registers = ["r31"]
+jump_address_on_true = 0x82CF7BC8

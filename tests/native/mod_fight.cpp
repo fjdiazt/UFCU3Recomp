@@ -1,0 +1,87 @@
+#include "mod_fight.h"
+#include <cassert>
+#include <thread>
+#include <cstdio>
+using namespace ufc3_mod;
+
+int main() {
+  Fight state;
+  SampleData input{.match=77, .fighter={50,60}, .mode=3, .phase=-1, .clock=1};
+  for (int i=0; i<2; ++i) {
+    auto& st=input.stats[i];
+    st.stamina=50+i; st.cap=100;
+    for (int z=0; z<7; ++z) { st.current[z]=70+i; st.maximum[z]=90; }
+  }
+  state.Begin();
+  state.Update(input);
+  assert(!state.Snapshot().live);
+  input.clock++;
+  state.Update(input);
+  auto first=state.Snapshot();
+  assert(first.live && first.corner[0].stamina==51 && first.corner[1].current[2]==70);
+  assert(state.Eligible(77,60,2) && !state.Eligible(77,50,2));
+  input.paused=true;
+  state.Update(input);
+  assert(!state.Snapshot().live && first.generation==state.Snapshot().generation);
+  input.paused=false;
+  input.round=1;
+  input.clock=0;
+  state.Update(input);
+  input.clock++;
+  state.Update(input);
+  assert(state.Snapshot().live && first.generation==state.Snapshot().generation);
+  state.Begin();
+  state.Update(input);
+  input.clock++;
+  state.Update(input);
+  assert(first.generation!=state.Snapshot().generation);
+  auto reject=[&](SampleData sample) {
+    state.Begin(); state.Update(sample); sample.clock++; state.Update(sample);
+    assert(!state.Snapshot().live);
+  };
+  for(int mode : {-1,0,4,5,10}) { auto bad=input; bad.mode=mode; reject(bad); }
+  for(int phase : {0,201,10000}) { auto bad=input; bad.phase=phase; reject(bad); }
+  auto bad=input; bad.stats[0].cap=NAN; reject(bad);
+  bad=input; bad.stats[1].current[1]=91; reject(bad);
+  bad=input; bad.fighter[1]=0; reject(bad);
+  state.Begin(); state.Update(input); input.clock++; state.Update(input);
+  bad=input; bad.fighter[1]++; bad.clock++; state.Update(bad);
+  assert(!state.Snapshot().generation);
+  state.Begin(); state.Update(input);
+  std::atomic<bool> done{};
+  std::thread reader([&]{
+    while(!done) {
+      auto view=state.Snapshot();
+      assert(view.corner[0].stamina == view.corner[1].stamina+1);
+    }
+  });
+  for(int i=0;i<2000;i++) {
+    input.clock++;
+    input.stats[0].stamina=i%80;
+    input.stats[1].stamina=i%80+1;
+    state.Update(input);
+  }
+  done=true; reader.join();
+  auto block=[](uint32_t g,uint32_t role,uint32_t r)->int32_t {return g==41 && role==0 && r==1;};
+  assert(Filter(1,2,1,41,block)==3);
+  assert(Filter(1,1,1,41,block)==1);
+  assert(Filter(0,2,0,41,block)==0);
+  assert(Filter(0,2,1,42,block)==0);
+  assert(Filter(8,3,1,41,block)==8);
+  assert(Filter(8,2,8,41,block)==8);
+  assert(Filter(8,2,1,41,nullptr)==8);
+  assert(Filter(8,2,1,41,[](uint32_t,uint32_t,uint32_t){return 2;})==8);
+  assert(Adjusted(100, 80)==80 && Adjusted(100, NAN)==100);
+  assert(Adjusted(100, 101)==100 && Adjusted(100,-1)==100);
+  assert(Unresolved(37,6) && !Unresolved(100,6) && !Unresolved(-100,6));
+  assert(!Unresolved(37,0) && !Unresolved(37,NAN));
+  state.Begin();
+  state.Update(input);
+  input.clock=300000;
+  state.Update(input, [](uint32_t,uint32_t,double t){return t-100;});
+  assert(state.Clock(77,input.round,300000)==299900);
+  assert(state.Clock(77,input.round+1,300000)==300000);
+  state.Begin();
+  assert(state.Clock(77,input.round,300000)==300000);
+  puts("fight lifecycle, snapshots and filters passed");
+}

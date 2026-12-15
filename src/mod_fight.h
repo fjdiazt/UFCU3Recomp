@@ -1,0 +1,101 @@
+#pragma once
+#include "mod_loader.h"
+#include <cmath>
+
+namespace ufc3_mod {
+struct SampleData {
+  uint32_t match{}, fighter[2]{};
+  int mode{}, phase{};
+  float clock{};
+  uint32_t round{};
+  bool paused{}, ended{};
+  Ufc3StatsV1 stats[2]{};
+};
+
+inline bool ValidStats(const Ufc3StatsV1& s) {
+  if (!std::isfinite(s.stamina) || !std::isfinite(s.cap) ||
+      s.cap <= 0 || s.stamina < 0 || s.stamina > s.cap) return false;
+  for (int z = 0; z < 7; ++z)
+    if (s.maximum[z] <= 0 || s.current[z] < 0 || s.current[z] > s.maximum[z]) return false;
+  return true;
+}
+
+inline uint32_t Filter(uint32_t mask, uint32_t side, uint32_t resource, uint32_t generation,
+                       decltype(Ufc3ControlsV1::block_loss) block) {
+  if (!generation || !block || (side != 1 && side != 2) || resource > 7) return mask;
+  return block(generation, side == 2 ? 0 : 1, resource) == 1 ? mask | side : mask;
+}
+
+inline double Adjusted(double raw, double proposed) {
+  return std::isfinite(proposed) && proposed >= 0 && proposed <= raw ? proposed : raw;
+}
+
+inline bool Unresolved(int32_t score, float remaining) {
+  return score > -100 && score < 100 && std::isfinite(remaining) && remaining > 0;
+}
+
+class Fight {
+  std::mutex guard_;
+  Ufc3FightV1 frame_{};
+  SampleData last_{};
+  uint32_t serial_{};
+  bool armed_{};
+  double offset_{};
+
+ public:
+  void Begin() {
+    std::lock_guard lock(guard_);
+    ++serial_;
+    armed_ = true;
+    frame_ = {};
+    last_ = {};
+    offset_ = 0;
+  }
+
+  void Update(const SampleData& s, decltype(Ufc3ControlsV1::round_elapsed) elapsed = nullptr) {
+    std::lock_guard lock(guard_);
+    if (!armed_) return;
+    const bool changed = last_.match && (s.match != last_.match ||
+        s.fighter[0] != last_.fighter[0] || s.fighter[1] != last_.fighter[1]);
+    if (changed || s.mode != 3 || s.ended || !s.match || !s.fighter[0] ||
+        !s.fighter[1] || s.fighter[0] == s.fighter[1] || !std::isfinite(s.clock)) {
+      if (last_.match) armed_ = false;
+      frame_ = {};
+      return;
+    }
+    const bool live = last_.match && s.phase == -1 && !s.paused && s.round == last_.round &&
+                      s.clock > last_.clock && last_.clock >= 0;
+    if (s.round != last_.round) offset_ = 0;
+    last_ = s;
+    if (!ValidStats(s.stats[0]) || !ValidStats(s.stats[1])) {
+      frame_ = {};
+      return;
+    }
+    frame_ = {serial_, live, {s.stats[1], s.stats[0]}};
+    if (live && elapsed)
+      offset_ = s.clock - Adjusted(s.clock, elapsed(serial_, s.round, s.clock));
+  }
+
+  Ufc3FightV1 Snapshot() {
+    std::lock_guard lock(guard_);
+    return frame_;
+  }
+
+  double Clock(uint32_t match, uint32_t round, double raw) {
+    std::lock_guard lock(guard_);
+    if (!frame_.generation || last_.match != match || last_.round != round || !offset_) return raw;
+    return raw > offset_ ? raw - offset_ : 0;
+  }
+
+  uint32_t Eligible(uint32_t match, uint32_t fighter, uint32_t side) {
+    std::lock_guard lock(guard_);
+    return frame_.live && match == last_.match && (side == 1 || side == 2) &&
+           fighter == last_.fighter[side-1] ? frame_.generation : 0;
+  }
+};
+
+void Sample(uint8_t* base);
+inline Fight fight;
+inline Ufc3FightV1 Snapshot() { return fight.Snapshot(); }
+inline void BeginMatch() { if (provider.Ready()) fight.Begin(); }
+} // namespace ufc3_mod
