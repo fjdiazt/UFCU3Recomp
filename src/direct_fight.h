@@ -176,6 +176,10 @@ inline void Observe(uint8_t* base) {
         base[kSettings + ufc3_quick::kRuleBlock + 2] != 1 ||
         base[kSettings + ufc3_quick::kClassByte] || L32(base, kSettings + 0x32914) != 20)
       return Reject("unexpected CPU setup");
+    if (ufc3_mod::Enabled()) {
+      ufc3_mod::generation = GetTickCount64();
+      ufc3_mod::bound = m;
+    }
     REXLOG_INFO("[direct] bell {:.2f} {} {} {} {}", ufc3_quick::Since(), menus,
                 ufc3_quick::g_automated_inputs.load(), L32(base, kSettings) / 100,
                 L32(base, kSettings + kCorner) / 100);

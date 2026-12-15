@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #pragma comment(lib, "shell32.lib")
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <mutex>
 
@@ -11,6 +12,10 @@ namespace ufc3_mod {
 inline Ufc3ModV1 api{};
 inline HMODULE module{};
 inline std::mutex guard;
+inline std::atomic<uint32_t> bound{};
+inline uint64_t generation;
+void Frame(uint8_t* base);
+bool Poll(uint8_t* base, double selector, int& result);
 inline std::atomic<bool> enabled{};
 inline bool Enabled() { return enabled.load(); }
 
@@ -59,6 +64,34 @@ inline bool Start() {
   LocalFree(argv);
   return valid && (!requested || Load(path));
 }
+inline int Side(int corner) { return 1 - corner; }
+
+inline bool Eligible(const Ufc3FrameV1& frame, int corner, int id) {
+  return frame.generation && frame.phase == UFC3_LIVE && (corner == 0 || corner == 1) &&
+         id > 0 && frame.fighters[Side(corner)].cpu && frame.fighters[Side(corner)].id == id &&
+         frame.fighters[corner].id > 0 && frame.fighters[corner].id != id;
+}
+
+template<class Refresh>
+bool Dispatch(const Ufc3FrameV1& frame, int corner, int id, int script, double selector,
+              int& result, Refresh refresh) {
+  if (!Eligible(frame, corner, id) || script < 0 || !std::isfinite(selector) ||
+      selector < INT32_MIN || selector > INT32_MAX || std::trunc(selector) != selector) return false;
+  std::unique_lock lock(guard, std::try_to_lock);
+  if (!lock || !Enabled()) return false;
+  int32_t value{};
+  if (api.on_poll(&frame, Side(corner), script, int32_t(selector), &value) != 1) return false;
+  auto now = refresh();
+  if (!Enabled() || !Eligible(now, corner, id) || frame.generation != now.generation ||
+      frame.linked != now.linked || frame.tick != now.tick) return false;
+  for (int i : {0, 1}) {
+    auto a = frame.fighters[i], b = now.fighters[i];
+    if (a.id != b.id || a.cpu != b.cpu || a.position != b.position) return false;
+  }
+  result = value;
+  return true;
+}
+
 inline void Stop() {
   enabled = false;
   std::lock_guard lock(guard);

@@ -215,6 +215,7 @@ extern "C" REX_FUNC(sub_82CF1A18) {
   ufc3_legend_OnMatchTick(base);
   ufc3_cutlook_OnMatchTick(ctx, base);
   ufc3_direct::Observe(base);
+  ufc3_mod::Frame(base);
 }
 
 // The glove function itself: remember which gear object it ran on.

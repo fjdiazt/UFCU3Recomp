@@ -1,5 +1,6 @@
 #include "mod_loader.h"
 #include <cassert>
+#include <cmath>
 
 using namespace ufc3_mod;
 int wmain(int argc, wchar_t** argv) {
@@ -25,7 +26,34 @@ int wmain(int argc, wchar_t** argv) {
   bad = api;
   bad.on_poll = nullptr;
   assert(!Valid(bad));
+  Ufc3FrameV1 frame{7, 10, UFC3_LIVE, 0, {{303, 0, 1}, {301, 1, 1}}};
+  int result = 17;
+  auto poll = [&](int corner, int id, double selector, Ufc3FrameV1 after) {
+    return Dispatch(frame, corner, id, 0, selector, result, [&] { return after; });
+  };
+  assert(Side(1) == 0 && Side(0) == 1);
+  assert(!poll(-1, 303, -99, frame) && !poll(0, 303, -99, frame));
+  assert(!poll(0, 301, 12, frame) && result == 17);
+  for (auto id : {NAN, INFINITY, -INFINITY, 1e20f, -99.5f})
+    assert(!poll(0, 301, id, frame));
+  auto changed = frame;
+  changed.fighters[1].cpu = 0;
+  assert(!poll(0, 301, -99, changed) && result == 17);
+  changed = frame;
+  changed.generation++;
+  assert(!poll(0, 301, -99, changed));
+  changed = frame;
+  changed.linked = 1;
+  assert(!poll(0, 301, -99, changed));
+  for (auto phase : {UFC3_PAUSED, UFC3_ENDED}) {
+    frame.phase = phase;
+    assert(!poll(0, 301, -99, frame));
+  }
+  frame.phase = UFC3_LIVE;
+  assert(poll(1, 303, -99, frame) && result == 42);
+  assert(poll(0, 301, -99, frame));
   Stop();
+  assert(!poll(1, 303, -99, frame));
   Stop();
   assert(calls() == 1 && !Enabled());
   FreeLibrary(ref);

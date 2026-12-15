@@ -108,7 +108,11 @@ class Ufc3App : public rex::ReXApp {
   // the SDK's close path stops the guest threads and hard-exits at once, which used to cut the
   // save off half written ("game data is damaged" next boot). Wait for the save to finish first.
   bool OnWindowCloseRequested() override {
-    if (!ufc3_save::SaveInProgress()) return true;
+    if (!ufc3_save::SaveInProgress()) {
+      // The SDK hard-exits on window close without calling OnShutdown.
+      ufc3_mod::Stop();
+      return true;
+    }
     if (close_waiting_.exchange(true)) return false;
     const int wait_ms = REXCVAR_GET(ufc3_save_close_wait_ms);
     REXLOG_WARN("[save] window close requested during a save; closing when it is written (max {} ms)",

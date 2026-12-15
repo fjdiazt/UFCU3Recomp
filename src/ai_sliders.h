@@ -395,6 +395,14 @@ extern "C" REX_FUNC(sub_82D95C70) {
   const double id = ctx.f1.f64;
   ctx = saved;
   int value = 0;
+  if (ufc3_mod::Poll(base, id, value)) {
+    ctx.r3.u64 = L;
+    ctx.f1.f64 = double(value);
+    sub_827B4EA0(ctx, base);
+    ctx = saved;
+    ctx.r3.s64 = 1;
+    return;
+  }
   const bool ping = id >= ufc3_ai::kPingFirst && id < ufc3_ai::kPingEnd;
   if (!ping && (!(id >= ufc3_ai::kFirst) || !(id < ufc3_ai::kFirst + 100))) {
     if (id == 324 && (REXCVAR_GET(ufc3_ai_trace) || REXCVAR_GET(ufc3_ai_level_force) >= 0)) ufc3_ai::TraceLevel(base);

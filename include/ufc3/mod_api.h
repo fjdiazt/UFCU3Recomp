@@ -5,7 +5,18 @@
 extern "C" {
 #endif
 
-typedef struct Ufc3FrameV1 Ufc3FrameV1;
+enum { UFC3_ENDED, UFC3_LIVE, UFC3_PAUSED };
+typedef struct Ufc3FighterV1 {
+  int32_t id, position;
+  uint32_t cpu;
+} Ufc3FighterV1;
+
+// Borrowed for one callback. Index 0 is P1 (blue), index 1 is P2 (red).
+typedef struct Ufc3FrameV1 {
+  uint64_t generation, tick;
+  uint32_t phase, linked;
+  Ufc3FighterV1 fighters[2];
+} Ufc3FrameV1;
 
 typedef struct Ufc3ModV1 {
   uint32_t size, version;

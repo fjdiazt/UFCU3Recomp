@@ -65,4 +65,54 @@ void ufc3_direct_title(PPCContext&, uint8_t*);
 
 #include "direct_fight.h"
 
+namespace ufc3_mod {
+namespace aa = ufc3_ai_act;
+
+static Ufc3FrameV1 Sample(uint8_t* base) {
+  using namespace ufc3_rules;
+  Ufc3FrameV1 f{};
+  auto m = bound.load();
+  if (!m) return f;
+  f.generation = generation;
+  if (aa::R32(base, 0x83574A08) != m || !ufc3_quick::Readable(base, m, 15836) ||
+      L32(base, m + 15632) != UINT32_MAX || L32(base, m + 732)) return f;
+  auto tick = LF(base, m + 15832);
+  if (!std::isfinite(tick) || tick < 0 || tick > 10000000) return f;
+  f.tick = uint64_t(tick);
+  for (int i : {0, 1}) {
+    int c = 1 - i;
+    auto ch = YcChar(base, m, c);
+    if (!aa::Ptr(ch) || !ufc3_quick::Readable(base, ch, 27748)) return f;
+    int id = int(L32(base, ch + 1644) / 100);
+    if (id != (i ? ufc3_direct::spec.red : ufc3_direct::spec.blue)) return f;
+    f.fighters[i] = {id, YcPos(base, ch), aa::CpuCorner(base, c)};
+    if (YcGroundSide(base, ch) != -1) f.linked = 1;
+  }
+  f.phase = L32(base, m + 712) ? UFC3_PAUSED : UFC3_LIVE;
+  return f;
+}
+
+void Frame(uint8_t* base) {
+  if (!Enabled() || !bound) return;
+  std::unique_lock lock(guard, std::try_to_lock);
+  if (!lock || !Enabled()) return;
+  auto f = Sample(base);
+  if (f.phase == UFC3_ENDED) bound = 0;
+  api.on_frame(&f);
+}
+
+bool Poll(uint8_t* base, double selector, int& result) {
+  if (!Enabled() || !bound) return false;
+  auto ai = aa::Ai(base);
+  if (!ai) return false;
+  int corner = aa::CornerOfAi(base, ai);
+  int script = aa::Script(base);
+  return Dispatch(Sample(base), corner, aa::FidOfAi(base, ai), script, selector, result, [&] {
+    if (aa::Ai(base) != ai || aa::CornerOfAi(base, ai) != corner || aa::Script(base) != script)
+      return Ufc3FrameV1{};
+    return Sample(base);
+  });
+}
+}  // namespace ufc3_mod
+
 REX_DEFINE_APP(ufc3, Ufc3App::Create)
