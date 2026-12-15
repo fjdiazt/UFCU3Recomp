@@ -92,6 +92,8 @@ inline bool WaitForSaves(int ms);
 }  // namespace ufc3_save
 REXCVAR_DECLARE(int32_t, ufc3_save_close_wait_ms);
 
+namespace ufc3_direct { void Arm(); }
+
 class Ufc3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -314,6 +316,7 @@ class Ufc3App : public rex::ReXApp {
   }
 
   void OnPreLaunchModule() override {
+    ufc3_direct::Arm();
     if (!g_ufc3_native)
       return;
     // SvR's crash/hang tracer (stack dump on a fault, logs\stderr.txt, hang watchdog).

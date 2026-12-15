@@ -1,5 +1,9 @@
 # Ultimate Dream Battle
 
+## Fork changelog
+
+- Start a stock CPU Exhibition directly with `--ufc3_direct_fight=red:<id>,blue:<id>,rules:pride,class:hw,pad:none`. Requires completed profile setup and two distinct PRIDE heavyweights. Blue is P1 and red is P2. Check the `[direct] bell` log for zero menu and simulated input counts.
+
 A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompilation with the
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk). It runs the original game code natively. It is not an emulator.
 

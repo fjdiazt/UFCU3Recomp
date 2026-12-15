@@ -206,12 +206,15 @@ extern "C" REX_FUNC(sub_82763A48) {
 void ufc3_titles_OnMatchTick(uint8_t* base);
 void ufc3_cutlook_OnMatchTick(PPCContext& ctx, uint8_t* base);  // cut_look.h: last fight's cuts gone before the bell
 void ufc3_legend_OnMatchTick(uint8_t* base);  // legend_fights.h: the legend fight's result card
+namespace ufc3_direct { void Observe(uint8_t* base); }
+namespace ufc3_quick { inline std::atomic<unsigned> g_automated_inputs{0}; }
 extern "C" REX_FUNC(sub_82CF1A18) {
   ufc3_bk::g_match_tick.store(GetTickCount64(), std::memory_order_relaxed);
   __imp__sub_82CF1A18(ctx, base);
   ufc3_titles_OnMatchTick(base);
   ufc3_legend_OnMatchTick(base);
   ufc3_cutlook_OnMatchTick(ctx, base);
+  ufc3_direct::Observe(base);
 }
 
 // The glove function itself: remember which gear object it ran on.
@@ -293,7 +296,10 @@ extern "C" REX_FUNC(__imp__XamInputGetState) {
   static bool held[4] = {};
   uint32_t user = ctx.r3.u32 & 3, state = ctx.r5.u32;
   fn(ctx, base);
-  if (ctx.r3.u32 != 0 && state && ufc3_bk::g_virtual_pad && ufc3_bk::g_virtual_pad(base, user, state)) ctx.r3.u64 = 0;
+  if (ctx.r3.u32 != 0 && state && ufc3_bk::g_virtual_pad && ufc3_bk::g_virtual_pad(base, user, state)) {
+    ++ufc3_quick::g_automated_inputs;
+    ctx.r3.u64 = 0;
+  }
   if (ctx.r3.u32 != 0 || !state) return;
 #if defined(UFC3_NATIVE_HOOKS)
   if (UfcPhotoOnPad(base, user, state)) return;  // photo mode has the pad (src/native/ufc_photo.cpp)

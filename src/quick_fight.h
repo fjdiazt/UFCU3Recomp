@@ -881,6 +881,7 @@ inline void (*g_prev_pad)(uint8_t*, uint32_t, uint32_t) = nullptr;
 inline void OnPad(uint8_t* base, uint32_t user, uint32_t state) {
   if (g_prev_pad) g_prev_pad(base, user, state);
   if (user == 1 && On() && Get().pad == 2) {  // pad:both: pad 1 repeats pad 0's stand-in presses (player 2 confirms)
+    if (g.last_inject) ++g_automated_inputs;
     S16(base, state + 4, uint16_t(L16(base, state + 4) | g.last_inject));
     S32(base, state, L32(base, state) + g.bump);
     return;
@@ -892,6 +893,7 @@ inline void OnPad(uint8_t* base, uint32_t user, uint32_t state) {
     return;
   }
   uint16_t add = walk ? menu_walk::Tick(base) : Tick(base);
+  if (add) ++g_automated_inputs;
   if (add != g.last_inject) {
     if (Trace() && add) REXLOG_INFO("[quick] {:.1f} s: press {:04X} (scene vt {:08X})", Since(), add, g.scene_vt);
     g.last_inject = add;

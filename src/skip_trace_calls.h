@@ -10259,7 +10259,7 @@ extern "C" REX_FUNC(sub_822B9388) { if (REXCVAR_GET(ufc3_skip_trace)) ufc3_skip_
 REX_EXTERN(__imp__sub_822B94F0);
 extern "C" REX_FUNC(sub_822B94F0) { if (REXCVAR_GET(ufc3_skip_trace)) ufc3_skip_trace::g_calls[903].fetch_add(1, std::memory_order_relaxed); __imp__sub_822B94F0(ctx, base); }
 REX_EXTERN(__imp__sub_822B9598);
-extern "C" REX_FUNC(sub_822B9598) { if (REXCVAR_GET(ufc3_skip_trace)) ufc3_skip_trace::g_calls[904].fetch_add(1, std::memory_order_relaxed); __imp__sub_822B9598(ctx, base); }
+extern "C" REX_FUNC(sub_822B9598) { if (REXCVAR_GET(ufc3_skip_trace)) ufc3_skip_trace::g_calls[904].fetch_add(1, std::memory_order_relaxed); ufc3_direct_intro(ctx, base); }
 REX_EXTERN(__imp__sub_822B9758);
 extern "C" REX_FUNC(sub_822B9758) { if (REXCVAR_GET(ufc3_skip_trace)) ufc3_skip_trace::g_calls[905].fetch_add(1, std::memory_order_relaxed); __imp__sub_822B9758(ctx, base); }
 REX_EXTERN(__imp__sub_822B97D0);

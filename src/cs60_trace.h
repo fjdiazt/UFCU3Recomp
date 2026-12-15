@@ -791,7 +791,7 @@ extern "C" REX_FUNC(sub_8224F278) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_
 REX_EXTERN(__imp__sub_82252078);
 extern "C" REX_FUNC(sub_82252078) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[10].fetch_add(1, std::memory_order_relaxed); __imp__sub_82252078(ctx, base); }
 REX_EXTERN(__imp__sub_82283300);
-extern "C" REX_FUNC(sub_82283300) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[11].fetch_add(1, std::memory_order_relaxed); __imp__sub_82283300(ctx, base); }
+extern "C" REX_FUNC(sub_82283300) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[11].fetch_add(1, std::memory_order_relaxed); ufc3_direct_movie(ctx, base); }
 REX_EXTERN(__imp__sub_82287C20);
 extern "C" REX_FUNC(sub_82287C20) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[12].fetch_add(1, std::memory_order_relaxed); __imp__sub_82287C20(ctx, base); }
 REX_EXTERN(__imp__sub_82287E20);
@@ -1405,7 +1405,7 @@ extern "C" REX_FUNC(sub_82A0A110) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_
 REX_EXTERN(__imp__sub_82A123D8);
 extern "C" REX_FUNC(sub_82A123D8) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[317].fetch_add(1, std::memory_order_relaxed); __imp__sub_82A123D8(ctx, base); }
 REX_EXTERN(__imp__sub_82A127B0);
-extern "C" REX_FUNC(sub_82A127B0) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[318].fetch_add(1, std::memory_order_relaxed); __imp__sub_82A127B0(ctx, base); }
+extern "C" REX_FUNC(sub_82A127B0) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[318].fetch_add(1, std::memory_order_relaxed); ufc3_direct_title(ctx, base); __imp__sub_82A127B0(ctx, base); }
 REX_EXTERN(__imp__sub_82A1A470);
 extern "C" REX_FUNC(sub_82A1A470) { if (REXCVAR_GET(ufc3_cs60_trace)) ufc3_cs60_trace::g_calls[319].fetch_add(1, std::memory_order_relaxed); __imp__sub_82A1A470(ctx, base); }
 REX_EXTERN(__imp__sub_82A1A6B0);
