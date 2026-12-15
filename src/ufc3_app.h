@@ -20,6 +20,8 @@ inline void ConfigureFonts(ImFontAtlas* atlas);  // src/pride_matchup.h
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#include "mod_loader.h"
+REXCVAR_DEFINE_STRING(ufc3_mod_plugin, "", "ufc3", "Explicit native plugin DLL (command line only)");
 #if defined(UFC3_NATIVE_HOOKS)
 #include <atomic>
 #include <cstdlib>
@@ -110,7 +112,7 @@ class Ufc3App : public rex::ReXApp {
   bool OnWindowCloseRequested() override {
     if (!ufc3_save::SaveInProgress()) {
       // The SDK hard-exits on window close without calling OnShutdown.
-      ufc3_mod::Stop();
+      ufc3_mod::provider.Stop();
       return true;
     }
     if (close_waiting_.exchange(true)) return false;
@@ -322,7 +324,12 @@ class Ufc3App : public rex::ReXApp {
 #endif
 
   void OnPreLaunchModule() override {
-    if (!ufc3_mod::Start()) {
+    const auto plugin = ufc3_mod::ParsePath(GetCommandLineW());
+#if defined(UFC3_NATIVE_HOOKS)
+    if (!plugin.empty() && (!g_ufc3_native || !ufc3_mod::provider.Load(plugin))) {
+#else
+    if (!plugin.empty()) {
+#endif
       REXLOG_ERROR("[plugin] rejected explicit plugin request");
       std::exit(EXIT_FAILURE);
     }
@@ -420,7 +427,7 @@ class Ufc3App : public rex::ReXApp {
 #endif
 
   void OnShutdown() override {
-    ufc3_mod::Stop();
+    ufc3_mod::provider.Stop();
 #if defined(UFC3_NATIVE_HOOKS)
     ufc3_reveal::Shutdown();
     overlay_drawer_ = nullptr;

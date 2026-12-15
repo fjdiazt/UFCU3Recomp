@@ -1,76 +1,98 @@
 #include "mod_loader.h"
 #include <cassert>
-#include <cmath>
+#include <thread>
+#include <cstdio>
 
-using namespace ufc3_mod;
-int wmain(int argc, wchar_t** argv) {
+std::atomic<bool> entered, release;
+int main(int argc, char** argv) {
   assert(argc == 2);
-  assert(Start() && !Enabled());
-  assert(!GetModuleHandleW(argv[1]));
-  assert(!Enabled());
-  assert(!Load(L"") && !Load(L"probe.dll") && !Load(L"C:\\missing\\no.dll"));
-  wchar_t system[MAX_PATH];
-  GetSystemDirectoryW(system, MAX_PATH);
-  assert(!Load(std::filesystem::path(system) / L"version.dll"));
-  assert(!GetModuleHandleW(argv[1]));
-  auto ref = LoadLibraryW(argv[1]);
-  auto calls = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "Calls"));
-  assert(calls && !calls());
-  auto commits = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "Commits"));
-  assert(!Valid({}));
-  SetEnvironmentVariableW(L"UFC3_PROBE_BAD_TABLE", L"1");
-  assert(!Load(argv[1]) && !Enabled() && calls() == 1);
-  SetEnvironmentVariableW(L"UFC3_PROBE_BAD_TABLE", nullptr);
-  assert(Load(argv[1]) && Enabled());
-  auto bad = api;
-  bad.neutral = nullptr;
-  assert(!Valid(bad));
-  bad = api;
-  bad.version++;
-  assert(!Valid(bad));
-  bad = api;
-  bad.size--;
-  assert(!Valid(bad));
-  bad = api;
-  bad.on_poll = nullptr;
-  assert(!Valid(bad));
-  Ufc3FrameV1 frame{7, 10, UFC3_LIVE, 0, {{303, 0, 1}, {301, 1, 1}}};
-  int result = 17;
-  auto poll = [&](int corner, int id, double selector, Ufc3FrameV1 after) {
-    return Dispatch(frame, corner, id, 0, selector, result, [&] { return after; });
-  };
-  assert(Side(1) == 0 && Side(0) == 1);
-  assert(!poll(-1, 303, -99, frame) && !poll(0, 303, -99, frame));
-  assert(!poll(0, 301, 12, frame) && result == 17);
-  for (auto id : {NAN, INFINITY, -INFINITY, 1e20f, -99.5f})
-    assert(!poll(0, 301, id, frame));
-  auto changed = frame;
-  changed.tick++;
-  assert(!poll(0, 301, -99, changed) && result == 17 && commits() == 0);
-  changed = frame;
-  changed.fighters[1].cpu = 0;
-  assert(!poll(0, 301, -99, changed) && result == 17);
-  assert(!Neutral(frame, 0, 301, [&] { return changed; }));
-  assert(!Neutral(frame, 1, 303, [&] { return frame; }));
-  assert(Neutral(frame, 0, 301, [&] { return frame; }));
-  changed = frame;
-  changed.generation++;
-  assert(!poll(0, 301, -99, changed));
-  changed = frame;
-  changed.linked = 1;
-  assert(!poll(0, 301, -99, changed));
-  for (auto phase : {UFC3_PAUSED, UFC3_ENDED}) {
-    frame.phase = phase;
-    assert(!poll(0, 301, -99, frame));
+  ufc3_mod::Loader host;
+  std::filesystem::path path(argv[1]);
+  assert(host.Load({}) && !host.Ready() && !GetModuleHandleW(path.c_str()));
+  static int clicks = 0;
+  Ufc3FightV1 frame{41,1,{{10,20},{15,20}}};
+  Ufc3UiV1 fake{[](const char*){return 1;}, nullptr,
+    [](uint32_t col,const char*,int32_t value) { ++clicks; return col == 1 ? 1 : value; }};
+  host.DrawProvider(fake,frame);
+  assert(!clicks);
+  assert(!host.Load("relative.dll"));
+  assert(!host.Load(path.parent_path() / "missing.dll"));
+  wchar_t system[MAX_PATH]{};
+  assert(GetSystemDirectoryW(system, MAX_PATH));
+  assert(!host.Load(std::filesystem::path(system) / "version.dll"));
+  assert(host.Load(path.parent_path() / "ai.dll") && !host.Ready() && host.AiReady());
+  assert(!host.Visit([](auto&){ assert(false); }));
+  host.Stop();
+  assert(ufc3_mod::ParsePath(L"game --ufc3_mod_plugin=\"C:/my file.dll\"") == L"C:/my file.dll");
+  assert(ufc3_mod::ParsePath(L"game").empty());
+  assert(ufc3_mod::ParsePath(L"game --ufc3_mod_plugin=") == L".");
+  for (auto mode : {"short","version","null","reject"}) {
+    SetEnvironmentVariableA("UFC3_PROBE", mode);
+    assert(!host.Load(path));
+    assert(!GetModuleHandleW(path.c_str()));
   }
-  frame.phase = UFC3_LIVE;
-  assert(poll(1, 303, -99, frame) && result == 42);
-  assert(poll(0, 301, -99, frame));
-  assert(commits() == 2);
-  Stop();
-  assert(!poll(1, 303, -99, frame));
-  Stop();
-  assert(calls() == 2 && !Enabled());
-  FreeLibrary(ref);
-  assert(!GetModuleHandleW(argv[1]));
+  using Track = void(*)(std::atomic<int>*,std::atomic<int>*);
+  const auto both = path.parent_path() / "both.dll";
+  struct Case { const char* mode; int controls_stops, ai_stops; };
+  for (auto test : {Case{nullptr,1,1}, Case{"null",1,0}, Case{"ai-null",1,1},
+                    Case{"reject",0,0}, Case{"short",0,0}, Case{"version",0,0}}) {
+    // Keep a reference to observe shutdown even when Load rejects one export.
+    HMODULE probe = LoadLibraryW(both.c_str());
+    assert(probe);
+    std::atomic<int> controls{0}, ai{0};
+    reinterpret_cast<Track>(GetProcAddress(probe,"Track"))(&controls,&ai);
+    SetEnvironmentVariableA("UFC3_PROBE", test.mode);
+    assert(host.Load(both) == (test.mode == nullptr));
+    assert(host.Ready() == (test.mode == nullptr));
+    assert(host.AiReady() == host.Ready());
+    if (host.AiReady()) {
+      std::thread poll([&] {
+        assert(host.VisitAi([&](const auto&) {
+          entered = true;
+          while (!release) std::this_thread::yield();
+          return true;
+        }));
+      });
+      while (!entered) std::this_thread::yield();
+      std::thread stop([&] { host.Stop(); });
+      while (host.AiReady()) std::this_thread::yield();
+      assert(!host.VisitAi([](const auto&) { return true; }));
+      assert(!ai && !controls);
+      release = true;
+      poll.join();
+      stop.join();
+      entered = release = false;
+    }
+    host.Stop();
+    assert(controls == test.controls_stops);
+    assert(ai == test.ai_stops);
+    FreeLibrary(probe);
+    assert(!GetModuleHandleW(both.c_str()));
+  }
+  SetEnvironmentVariableA("UFC3_PROBE", nullptr);
+  assert(host.Load(path) && host.Ready() && !host.AiReady());
+  std::atomic<int> stops{0};
+  auto module = GetModuleHandleW(path.c_str());
+  assert(module);
+  reinterpret_cast<Track>(GetProcAddress(module,"Track"))(&stops,nullptr);
+  host.DrawProvider(fake,frame);
+  assert(clicks==2);
+  host.Visit([](auto& api) { assert(!api.block_loss(41,0,0) && api.block_loss(41,1,0)); });
+  Ufc3UiV1 ui{[](const char*) {
+    entered = true;
+    while (!release) std::this_thread::yield();
+    return 0;
+  }};
+  std::thread draw([&]{ host.Visit([&](auto& api){ api.draw(&ui,nullptr); }); });
+  while (!entered) std::this_thread::yield();
+  std::thread stop([&]{ host.Stop(); });
+  while (host.Ready()) std::this_thread::yield();
+  assert(stops == 0 && GetModuleHandleW(path.c_str()));
+  assert(!host.Visit([](auto&){ assert(false); }));
+  release = true;
+  draw.join(); stop.join(); host.Stop();
+  host.DrawProvider(fake,frame);
+  assert(clicks==2);
+  assert(stops == 1 && !GetModuleHandleW(path.c_str()));
+  puts("provider load, validation, drain and unload passed");
 }

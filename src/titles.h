@@ -1354,6 +1354,7 @@ extern "C" REX_FUNC(sub_82230488) {
   RestoreRules(base);                 // a title fight before this one: no leak
   ufc3_ow::BillBout(base);            // open weight: the bout's class = the heavier pick's
   TourBillBout(base, "before");       // the same for an open-weight tournament bout
+  ufc3_mod::BeginMatch();
   if (g_on_match_start) g_on_match_start(base);
   g_fight = Fight{};
   __imp__sub_82230488(ctx, base);

@@ -7,6 +7,7 @@
 void ufc3_direct_intro(PPCContext&, uint8_t*);
 void ufc3_direct_movie(PPCContext&, uint8_t*);
 void ufc3_direct_title(PPCContext&, uint8_t*);
+#include "mod_fight.h"
 #include "first_run_save.h"
 #include "import_trace.h"
 #include "save_guard.h"
@@ -68,7 +69,7 @@ void ufc3_direct_title(PPCContext&, uint8_t*);
 namespace ufc3_mod {
 namespace aa = ufc3_ai_act;
 
-static Ufc3FrameV1 Sample(uint8_t* base) {
+static Ufc3FrameV1 SampleAi(uint8_t* base) {
   using namespace ufc3_rules;
   Ufc3FrameV1 f{};
   auto m = bound.load();
@@ -99,20 +100,21 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
   auto refresh = [&] {
     if (aa::R32(base, brain + 1984) != ai || aa::CornerOfAi(base, ai) != corner)
       return Ufc3FrameV1{};
-    return Sample(base);
+    return SampleAi(base);
   };
-  if (!Neutral(Sample(base), corner, aa::FidOfAi(base, ai), refresh)) return;
+  if (!Neutral(SampleAi(base), corner, aa::FidOfAi(base, ai), refresh)) return;
   REX_STORE_U32(buttons, 0);
   std::memset(base + axes, 0, 72);
 }
 
 void Frame(uint8_t* base) {
   if (!Enabled() || !bound) return;
-  std::unique_lock lock(guard, std::try_to_lock);
-  if (!lock || !Enabled()) return;
-  auto f = Sample(base);
-  if (f.phase == UFC3_ENDED) bound = 0;
-  api.on_frame(&f);
+  provider.VisitAi([&](const auto& api) {
+    auto f = SampleAi(base);
+    if (f.phase == UFC3_ENDED) bound = 0;
+    api.on_frame(&f);
+    return true;
+  });
 }
 
 bool Poll(uint8_t* base, double selector, int& result) {
@@ -121,12 +123,13 @@ bool Poll(uint8_t* base, double selector, int& result) {
   if (!ai) return false;
   int corner = aa::CornerOfAi(base, ai);
   int script = aa::Script(base);
-  return Dispatch(Sample(base), corner, aa::FidOfAi(base, ai), script, selector, result, [&] {
+  return Dispatch(SampleAi(base), corner, aa::FidOfAi(base, ai), script, selector, result, [&] {
     if (aa::Ai(base) != ai || aa::CornerOfAi(base, ai) != corner || aa::Script(base) != script)
       return Ufc3FrameV1{};
-    return Sample(base);
+    return SampleAi(base);
   });
 }
 }  // namespace ufc3_mod
+#include "mod_hooks.h"
 
 REX_DEFINE_APP(ufc3, Ufc3App::Create)

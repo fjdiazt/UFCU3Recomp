@@ -1,54 +1,42 @@
 #include <ufc3/mod_api.h>
-
 #include <windows.h>
 #include <atomic>
-#include <chrono>
-#include <fstream>
-#include <thread>
 
-static std::atomic<bool> stopping;
-static std::atomic<uint64_t> first, last;
-static std::atomic<int> ids[2];
-static std::thread worker;
-static int shutdowns;
-static int commits;
-static void __cdecl Commit() { ++commits; }
-extern "C" __declspec(dllexport) int __cdecl Commits() { return commits; }
-static void __cdecl Frame(const Ufc3FrameV1* frame) {
-  if (frame->phase != UFC3_LIVE) return;
-  if (!first) first = frame->tick;
-  last = frame->tick;
+static std::atomic<int>* stops;
+static std::atomic<int>* ai_stops;
+static int bits[2]{};
+static void Stop() { if (stops) ++*stops; }
+extern "C" __declspec(dllexport) void Track(std::atomic<int>* value, std::atomic<int>* ai) {
+  stops = value;
+  ai_stops = ai;
 }
-static int32_t __cdecl Poll(const Ufc3FrameV1* frame, uint32_t side, int32_t script, int32_t selector, int32_t* value) {
-  if (side < 2 && frame->fighters[side].cpu && script == 0)
-    ids[side] = frame->fighters[side].id;
-  if (selector != -99) return 0;
-  *value = 42;
-  return 1;
-}
-static int32_t __cdecl Neutral(const Ufc3FrameV1*, uint32_t side) {
-  return first ? 0 : side == 1;
-}
-static void __cdecl Shutdown() {
-  stopping = true;
-  worker.join();
-  if (first) std::ofstream("probe-closed.txt") << shutdowns + 1;
-  ++shutdowns;
-}
-extern "C" __declspec(dllexport) int __cdecl Calls() { return shutdowns; }
+#if defined(PROBE_AI) || defined(PROBE_BOTH)
 extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_init_v2(uint32_t v, Ufc3ModV2* out) {
-  if (v != 2 || !out || out->size != sizeof(*out)) return 0;
-  stopping = false;
-  worker = std::thread([] {
-    while (!stopping) {
-      if (ids[0] && ids[1] && first && last > first) {
-        std::ofstream("probe.txt") << first << ' ' << last << ' ' << ids[0] << ' ' << ids[1];
-        return;
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-  });
-  *out = {sizeof(*out), 2, Shutdown, Frame, Poll, Commit, Neutral};
-  if (GetEnvironmentVariableW(L"UFC3_PROBE_BAD_TABLE", nullptr, 0)) out->commit_poll = nullptr;
+  if (v != 2 || out->size != sizeof(*out)) return 0;
+  *out = {sizeof(*out), 2, []{ if (ai_stops) ++*ai_stops; },
+    [](const Ufc3FrameV1*){},
+    [](const Ufc3FrameV1*, uint32_t, int32_t, int32_t, int32_t*) { return 0; },
+    []{}, [](const Ufc3FrameV1*, uint32_t) { return 0; }};
+  char mode[16]{};
+  GetEnvironmentVariableA("UFC3_PROBE", mode, sizeof(mode));
+  if (*mode == 'a') out->on_poll = nullptr;
   return 1;
 }
+#endif
+#ifndef PROBE_AI
+extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_controls_v1(uint32_t version, Ufc3ControlsV1* out) {
+  if (version != 1 || out->size < sizeof(*out)) return 0;
+  *out = {sizeof(*out), 1,
+    [](const Ufc3UiV1* ui, const Ufc3FightV1* f) {
+      if (ui->section("probe") && f && f->generation==41 && f->corner[0].stamina==10 && f->corner[1].stamina==15)
+        for (int i=0; i<2; ++i) bits[i]=ui->toggle(i,"test",0);
+    },
+    [](uint32_t, uint32_t role, uint32_t) { return bits[role]; }, Stop};
+  char mode[8]{};
+  GetEnvironmentVariableA("UFC3_PROBE", mode, sizeof(mode));
+  if (*mode == 's') out->size = 4;
+  if (*mode == 'v') out->version = 3;
+  if (*mode == 'n') out->draw = nullptr;
+  return *mode != 'r';
+}
+#endif
