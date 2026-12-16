@@ -11,10 +11,10 @@ def verify_build(root: Path, hashes: dict[str, str]):
                 raise ValueError(f"mixed build: {name}")
 
 
-def verify(log: str, red: int, blue: int, *, rules="pride", weight="hw", pad="none"):
+def verify(log: str, red: int, blue: int, *, rules="pride", weight="hw", pad="none", mode="exhibition"):
     owners = {"none": (-1, -1), "red": (0, -1), "blue": (-1, 0), "both": (0, 1)}
     classes = ("hw", "lhw", "mw", "ww", "lw", "fw", "bw")
-    if rules not in ("ufc", "pride") or pad not in owners or weight not in classes:
+    if mode not in ("exhibition", "practice") or rules not in ("ufc", "pride") or pad not in owners or weight not in classes:
         raise ValueError("invalid expected preset")
     pride = rules == "pride"
     if pride and weight not in ("hw", "mw", "ww", "lw"):
@@ -23,10 +23,11 @@ def verify(log: str, red: int, blue: int, *, rules="pride", weight="hw", pad="no
     swaps = re.findall(r"\[titles\] champion [^\r\n]* moved to the red corner[^\r\n]*", log)
     if swaps:
         expected = f"[titles] champion {blue} moved to the red corner (challenger {red} blue)"
-        if swaps != [expected] or not log.find("[direct] load") < log.find(expected) < log.find("[direct] setup"):
+        if mode == "practice" or swaps != [expected] or not log.find("[direct] load") < log.find(expected) < log.find("[direct] setup"):
             raise ValueError("inconsistent title swap")
         red, blue, a, b = blue, red, b, a
-    setup = f" 3 {red} {blue} {a} {b} {int(pride)} {classes.index(weight)} {20 if pride else 7}"
+    kind, stage = (17, 30) if mode == "practice" else (3, 20 if pride else 7)
+    setup = f" {kind} {red} {blue} {a} {b} {int(pride)} {classes.index(weight)} {stage}"
     events = re.findall(r"\[direct\] (request|reject|load|setup|clock|bell)\b([^\r\n]*)", log)
     if ("input_script:" in log or red == blue or len(events) < 7 or events[:3] != [
             ("request", ""), ("load", ""), ("setup", setup)]

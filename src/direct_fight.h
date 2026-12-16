@@ -5,11 +5,12 @@
 
 REXCVAR_DEFINE_STRING(
     ufc3_direct_fight, "", "ufc3",
-    "Experimental direct Exhibition: red:<id>,blue:<id>,class:hw,rules:ufc,pad:none|red|blue|both");
+    "Direct start: mode:exhibition|practice,red:<id>,blue:<id>,class:hw,rules:ufc,pad:none|red|blue|both");
 REX_EXTERN(__imp__sub_828EF838);
 REX_EXTERN(__imp__sub_82A12590);
 REX_EXTERN(sub_82ED6BC8);
 REX_EXTERN(sub_829C2DB8);
+REX_EXTERN(sub_82A48E40);
 REX_EXTERN(sub_823C41F8);
 REX_EXTERN(sub_82EE9BB0);
 
@@ -18,11 +19,13 @@ using ufc3_quick::kCorner;
 using ufc3_quick::kSettings;
 using ufc3_quick::L32;
 using ufc3_quick::S32;
-constexpr uint32_t kTitle = 0xFABC0263, kLoad = 0x21BC1C45;
+constexpr uint32_t kTitle = 0xFABC0263;
 enum class State { Off, Boot, Profile, Loading };
 inline std::atomic<State> state = State::Off;
 inline Spec spec;
 inline unsigned menus = 0;
+
+inline uint32_t LoadScene() { return spec.practice ? 0xA2A9510A : 0x21BC1C45; }
 
 inline void Reject(const char* reason) {
   state = State::Off;
@@ -139,7 +142,7 @@ inline void TryLoad(PPCContext& ctx, uint8_t* base) {
   if (!L32(base, ufc3_first_run::kSaveWrapperPtr) || !sys ||
       (L32(base, sys + ufc3_first_run::kFlagsOffset) & 0x20))
     return Reject("complete initial setup first");
-  if (!ufc3_menus::FlowNode(base, kLoad)) return Reject("fight loader unavailable");
+  if (!ufc3_menus::FlowNode(base, LoadScene())) return Reject("fight loader unavailable");
   const uint32_t scratch = REX_KERNEL_MEMORY()->SystemHeapAlloc(2 * 416);
   if (!scratch) return Reject("no scratch memory");
   struct Release {
@@ -161,44 +164,55 @@ inline void TryLoad(PPCContext& ctx, uint8_t* base) {
   PPCContext call = ctx;
   call.r4.u64 = spec.pride;
   __imp__sub_828F0A18(call, base);
+  if (spec.practice) {
+    // Stock Practice preset 18 (kind 13, one untimed round).
+    auto* rules = base + kSettings + ufc3_quick::kRuleBlock;
+    std::memcpy(rules, base + ufc3_titles::kPresetTable + 14 * 18, 14);
+    rules[2] = spec.pride;
+  }
   base[kSettings + ufc3_quick::kClassByte] = uint8_t(spec.cls);
-  ufc3_legend::SeedMatchOptions(base, spec.pride);
+  if (!spec.practice) ufc3_legend::SeedMatchOptions(base, spec.pride);
   S32(base, kSettings + 4, uint32_t(spec.red_pad));
   S32(base, kSettings + kCorner + 4, uint32_t(spec.blue_pad));
   call = ctx;
   call.r3.u64 = scratch;
   call.r4.u64 = scratch + 416;
-  sub_829C2DB8(call, base);
-  call = ctx;
-  call.r3.u64 = kSettings;
-  call.r4.u64 = spec.pride ? 20 : 7;
-  call.r5.u64 = 0;
-  call.r6.u64 = 16;
-  sub_82ED9C08(call, base);
-  uint32_t ref = 507;
-  if (!spec.pride) {
+  if (spec.practice) {
+    // Practice confirm sets the fighters, gym and loading wipe together.
+    sub_82A48E40(call, base);
+  } else {
+    sub_829C2DB8(call, base);
     call = ctx;
-    sub_827A87D0(call, base);
-    ref = L32(base, ufc3_ref::kStockTable + 4 * (call.r3.u32 % 6));
+    call.r3.u64 = kSettings;
+    call.r4.u64 = spec.pride ? 20 : 7;
+    call.r5.u64 = 0;
+    call.r6.u64 = 16;
+    sub_82ED9C08(call, base);
+    uint32_t ref = 507;
+    if (!spec.pride) {
+      call = ctx;
+      sub_827A87D0(call, base);
+      ref = L32(base, ufc3_ref::kStockTable + 4 * (call.r3.u32 % 6));
+    }
+    S32(base, kSettings + ufc3_quick::kRefField, ref * 100);
+    call = ctx;
+    call.r3.u64 = L32(base, ufc3_first_run::kSaveWrapperPtr);
+    call.r4.s64 = -1;
+    // Exhibition venue confirm starts the wipe the loader waits for.
+    call.r5.u64 = 1;
+    call.r6.u64 = 27;
+    call.r7.u64 = 0;
+    sub_82EE9BB0(call, base);
   }
-  S32(base, kSettings + ufc3_quick::kRefField, ref * 100);
   // Replace the pending "next from title" with an explicit scene request.
-  // Venue confirm (829C3464) also starts the loading wipe. Without it the loader waits forever.
   ufc3_quick::S16(base, flow + 76, 3);
-  S32(base, flow + 80, kLoad);
-  call = ctx;
-  call.r3.u64 = L32(base, ufc3_first_run::kSaveWrapperPtr);
-  call.r4.s64 = -1;
-  call.r5.u64 = 1;
-  call.r6.u64 = 27;
-  call.r7.u64 = 0;
-  sub_82EE9BB0(call, base);
+  S32(base, flow + 80, LoadScene());
   state = State::Loading;
   REXLOG_INFO("[direct] load");
 }
 
 inline void TitleSwap(int red, int blue) {
-  if (state == State::Loading && spec.red == red && spec.blue == blue) spec.SwapCorners();
+  if (state == State::Loading && !spec.practice && spec.red == red && spec.blue == blue) spec.SwapCorners();
 }
 
 inline uint32_t LiveCharacter(uint8_t* base, uint32_t match, int corner) {
@@ -221,11 +235,13 @@ inline void Observe(uint8_t* base) {
     return;
   }
   const int a = int32_t(L32(base, kSettings + 4)), b = int32_t(L32(base, kSettings + kCorner + 4));
+  const auto stage = spec.practice ? 30u : (spec.pride ? 20u : 7u);
   if (!Matches(spec, L32(base, kSettings) / 100, L32(base, kSettings + kCorner) / 100, a, b) ||
-      menus || ufc3_quick::g_automated_inputs.load() || ufc3_titles::GameMode(base) != 3 ||
+      menus || ufc3_quick::g_automated_inputs.load() || ufc3_titles::GameMode(base) != (spec.practice ? 17 : ufc3_titles::kModeExhibition) ||
+      (spec.practice && ufc3_quick::L16(base, kSettings + ufc3_quick::kRuleBlock) != 13) ||
       base[kSettings + ufc3_quick::kRuleBlock + 2] != spec.pride ||
-      base[kSettings + ufc3_quick::kClassByte] != spec.cls || L32(base, kSettings + 0x32914) != (spec.pride ? 20u : 7u))
-    return Reject("unexpected Exhibition setup");
+      base[kSettings + ufc3_quick::kClassByte] != spec.cls || L32(base, kSettings + 0x32914) != stage)
+    return Reject("unexpected match setup");
   if (prev == elapsed) return;
   if (prev < 0) {
     REXLOG_INFO("[direct] setup {} {} {} {} {} {} {} {}", ufc3_titles::GameMode(base),
@@ -272,7 +288,7 @@ extern "C" REX_FUNC(sub_828EF838) {
         state = State::Profile;
       else
         Reject("complete initial setup first");
-    } else if (target != kLoad || state != State::Loading) {
+    } else if (target != LoadScene() || state != State::Loading) {
       ++menus;
       Reject("unexpected scene");
     }
@@ -308,7 +324,7 @@ extern "C" REX_FUNC(sub_828F4288) {
 // the arena setup in the first loader. Suppress its matchup only in the round loader.
 inline bool ufc3_direct_skip_presentation(uint32_t lr) {
   using namespace ufc3_direct;
-  if (state != State::Loading) return false;
+  if (state != State::Loading || spec.practice) return false;
   if (lr >= 0x82224FF8 && lr < 0x82225C60) return true;
   return !spec.pride && ((lr >= 0x822298D0 && lr <= 0x8222F0EC) || lr == 0x82ED09DC);
 }
@@ -316,7 +332,8 @@ REX_EXTERN(sub_82EE8998);
 REX_EXTERN(__imp__sub_82ED08E0);
 extern "C" REX_FUNC(sub_82ED08E0) {
   // PRIDE normally dismisses its loading screen inside the matchup branch at 822256E4.
-  if (ctx.lr == 0x82225614 && ufc3_direct::state == ufc3_direct::State::Loading && ufc3_direct::spec.pride) {
+  if (ctx.lr == 0x82225614 && ufc3_direct::state == ufc3_direct::State::Loading &&
+      !ufc3_direct::spec.practice && ufc3_direct::spec.pride) {
     PPCContext call = ctx;
     call.r3.u64 = ufc3_quick::L32(base, ufc3_first_run::kSaveWrapperPtr);
     sub_82EE8998(call, base);
@@ -337,7 +354,7 @@ extern "C" REX_FUNC(sub_82ED0808) {
 // A missing intro returns the scene to its wait state. Report accepted with an empty
 // queue so the native completion path initializes the fighters, HUD and referee.
 void ufc3_direct_intro(PPCContext& ctx, uint8_t* base) {
-  if (ufc3_direct::state == ufc3_direct::State::Loading && ctx.lr == 0x82227254) {
+  if (ufc3_direct::state == ufc3_direct::State::Loading && !ufc3_direct::spec.practice && ctx.lr == 0x82227254) {
     REXLOG_INFO("[direct] bypass intro");
     ctx.r3.u64 = 1;
     return;

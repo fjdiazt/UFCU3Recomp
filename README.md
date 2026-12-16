@@ -2,7 +2,8 @@
 
 ## Fork changelog
 
-- [Direct Exhibition](#direct-exhibition) now supports saved fighters, UFC and PRIDE weight classes, and independent CPU or gamepad control. No plugin required.
+- [Direct launch](#direct-launch) accepts `mode:practice` for an untimed gym session with the same fighters and controls. Exhibition remains the default.
+- [Direct Exhibition](#direct-launch) now supports saved fighters, UFC and PRIDE weight classes, and independent CPU or gamepad control. No plugin required.
 
 - Added [Plugins](#native-plugins) below Mods in Settings. Install trusted ZIPs and enable multiple native plugins together.
 - Controls v1 plugins can hold submission time and protect either corner from losing points independently. Older plugins that request a full freeze still work.
@@ -27,17 +28,19 @@ A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompi
 > **v1.2.1 (alpha fixes):** ring crowd also at the game's own ring arena, gloves come back after the VALE TUDO preset,
 > LEGEND FIGHTS locked while its flow is redone. Crowd crackle and missing name calls are fixed in the updated mod pack.
 
-## Direct Exhibition
+## Direct launch
 
-After initial profile setup, pass a preset to the game to start at the first bell.
+After initial profile setup, run one command from the game folder. The first starts Exhibition. The second starts Practice with the same fighters in the gym. Neither requires a plugin.
 
-```text
---ufc3_direct_fight=red:301,blue:1200,rules:pride,class:hw,pad:none
+```powershell
+.\ufc3.exe --ufc3_renderer=native "--ufc3_direct_fight=red:301,blue:1200,rules:pride,class:hw,pad:none"
+.\ufc3.exe --ufc3_renderer=native "--ufc3_direct_fight=red:301,blue:1200,rules:pride,class:hw,pad:none,mode:practice"
 ```
 
+- Omit `mode` or use `mode:exhibition` for a regular fight. `mode:practice` selects the UFC cage or PRIDE ring in the gym. Check `[direct] setup` for mode 3 (Exhibition) or mode 17 and stage 30 (Practice).
 - Choose two distinct eligible fighter IDs. Blue is P1 and red is P2. The example uses the first saved fighter in blue. IDs `1200` through `1239` select saved slots 1 through 40 in the active profile. Empty or ineligible slots reject the request.
 - UFC supports `hw`, `lhw`, `mw`, `ww`, `lw`, `fw` and `bw`. PRIDE supports `hw`, `mw`, `ww` and `lw`. Defaults are `rules:ufc,class:hw,pad:none`.
-- `pad:none` gives both fighters CPU control. `pad:red` or `pad:blue` assigns gamepad 1 to that fighter. `pad:both` assigns gamepads 1 and 2 to red and blue respectively. Connect pads before launch. When a title fight moves the champion to red, controls follow each fighter.
+- `pad:none` gives both fighters CPU control. `pad:red` or `pad:blue` assigns gamepad 1 to that fighter. `pad:both` assigns gamepads 1 and 2 to red and blue respectively. Connect pads before launch. When an Exhibition title fight moves the champion to red, controls follow each fighter.
 - Use direct start alone without Quick Fight or input scripts. The `[direct] bell` log records startup time, menu count, simulated input count and final red and blue IDs. Both counts should be zero.
 
 ## Native plugins

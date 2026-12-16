@@ -48,7 +48,7 @@ int main() {
   assert(!ufc3_direct::UniquePick(rows, 4, 0));
   assert(!ufc3_direct::UniquePick(rows, 4, 1));
   auto s = Parse("red:301,blue:303,rules:pride,class:hw,pad:none");
-  assert(s && Matches(*s, 301, 303, -1, -1));
+  assert(s && !s->practice && Matches(*s, 301, 303, -1, -1));
   assert(!Matches(*s, 303, 301, -1, -1) && !Matches(*s, 301, 303, 0, -1));
   assert(Parse("red:301,blue:1200,rules:pride,class:hw,pad:none"));
   assert(Parse("red:1239,blue:301,class:hw,rules:ufc,pad:red"));
@@ -61,6 +61,13 @@ int main() {
   assert(!Matches(*s, 1, 2, 1, 0));
   s->SwapCorners();
   assert(Matches(*s, 2, 1, 1, 0) && !Matches(*s, 2, 1, 0, 1));
+  assert(Parse("red:301,blue:1200,rules:pride,class:hw,pad:none,mode:practice"));
+  s = Parse("mode:practice,red:301,blue:1200,pad:blue");
+  assert(s && s->practice && Matches(*s, 301, 1200, -1, 0));
+  s = Parse("mode:exhibition,red:301,blue:303");
+  assert(s && !s->practice);
+  assert(!Parse("red:301,blue:303,mode:career"));
+  assert(!Parse("red:301,blue:303,mode:practice,mode:exhibition"));
   test_parse();
   test_pad();
 }

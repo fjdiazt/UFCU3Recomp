@@ -24,7 +24,7 @@ inline bool UniquePick(std::span<const Candidate> rows, int id, int cls) {
 
 struct Spec {
   int red = 0, blue = 0, cls = 0;
-  bool pride = false;
+  bool pride = false, practice = false;
   int red_pad = -1, blue_pad = -1;
 
   void SwapCorners() {
@@ -40,7 +40,7 @@ inline bool Matches(const Spec& spec, int red, int blue, int a, int b) {
 inline std::optional<Spec> Parse(std::string_view text) {
   constexpr std::string_view classes[] = {"hw", "lhw", "mw", "ww", "lw", "fw", "bw"};
   Spec s;
-  bool has_class = false, has_rules = false, has_pad = false;
+  bool has_class = false, has_rules = false, has_pad = false, has_mode = false;
   for (;;) {
     const auto comma = text.find(',');
     const auto item = text.substr(0, comma);
@@ -63,6 +63,10 @@ inline std::optional<Spec> Parse(std::string_view text) {
       has_rules = true;
       if (value != "ufc" && value != "pride") return {};
       s.pride = value == "pride";
+    } else if (key == "mode" && !has_mode) {
+      has_mode = true;
+      if (value != "exhibition" && value != "practice") return {};
+      s.practice = value == "practice";
     } else if (key == "pad" && !has_pad) {
       has_pad = true;
       if (value == "red") s.red_pad = 0;
