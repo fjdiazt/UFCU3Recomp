@@ -27,6 +27,7 @@ void SameFrameTwoProviders(SampleData sample) {
     sample.clock=99; state.Update(sample);
     sample.clock=100; state.Update(sample,tables);
     assert(calls==2 && state.Holding()==generation && generation);
+    assert(state.Holding(50)==generation && state.Holding(60)==generation);
     assert(state.Clock(77,sample.round,100)==(other==70?70:80));
     assert(FilterAll(8,2,1,generation,tables)==10);
     std::swap(tables[0],tables[1]);
@@ -42,6 +43,26 @@ int main() {
     for (int z=0; z<7; ++z) { st.current[z]=70+i; st.maximum[z]=90; }
   }
   SameFrameTwoProviders(input);
+  static int flags;
+  Ufc3ControlsV1 split[2]{};
+  split[0].hold_submission=[](uint32_t){return flags;};
+  split[1].hold_submission=[](uint32_t){return 0;};
+  state.Begin();
+  state.Update(input);
+  for (flags=0;flags<=14;flags+=2) {
+    ++input.clock;
+    state.Update(input,split);
+    assert(bool(state.Holding())==bool(flags & UFC3_SUB_TIME));
+    assert(bool(state.Holding(50))==bool(flags & UFC3_SUB_PROTECT_P1));
+    assert(bool(state.Holding(60))==bool(flags & UFC3_SUB_PROTECT_P2));
+    assert(!state.Holding(99));
+  }
+  flags=UFC3_SUB_PROTECT_P1;
+  split[1].hold_submission=[](uint32_t)->int32_t{return UFC3_SUB_PROTECT_P2;};
+  ++input.clock;
+  state.Update(input,split);
+  assert(!state.Holding() && state.Holding(50) && state.Holding(60));
+  input.clock=1;
   state.Begin();
   state.Update(input);
   assert(!state.Snapshot().live);

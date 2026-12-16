@@ -52,6 +52,9 @@ typedef struct Ufc3UiV1 {
   int32_t (__cdecl *toggle)(uint32_t column, const char* label, int32_t checked);
 } Ufc3UiV1;
 
+// hold_submission returns a combination of these flags. Legacy 1 freezes all three.
+enum { UFC3_SUB_TIME = 2, UFC3_SUB_PROTECT_P1 = 4, UFC3_SUB_PROTECT_P2 = 8 };
+
 typedef struct Ufc3ControlsV1 {
   uint32_t size, version;
   void (__cdecl *draw)(const Ufc3UiV1*, const Ufc3FightV1*);

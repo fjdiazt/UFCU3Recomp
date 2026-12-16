@@ -414,11 +414,11 @@ registers = ["f0", "r3"]
 [[midasm_hook]]
 address = 0x82CF78D0
 name = "ufc3_mod_wheel_hold"
-registers = ["r31"]
+registers = ["r31", "r30"]
 jump_address_on_true = 0x82CF79E4
 
 [[midasm_hook]]
 address = 0x82CF7A6C
 name = "ufc3_mod_wheel_hold"
-registers = ["r31"]
+registers = ["r31", "r30"]
 jump_address_on_true = 0x82CF7BC8

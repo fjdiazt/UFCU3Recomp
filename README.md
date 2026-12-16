@@ -3,6 +3,7 @@
 ## Fork changelog
 
 - Added [Plugins](#native-plugins) below Mods in Settings. Install trusted ZIPs and enable multiple native plugins together.
+- Controls v1 plugins can hold submission time and protect either corner from losing points independently. Older plugins that request a full freeze still work.
 
 - The native loader supports F4 controls v1 and AI v2. Rebuild older AI plugins for v2. CPU replies require a matching live frame. Direct startup verifies both fighter IDs and rejects SDK input scripts.
 - Plugins can observe verified direct matches, answer CPU AI polls and clear generated CPU input for idle fighters. A change of corner ownership or match state invalidates the reply.
