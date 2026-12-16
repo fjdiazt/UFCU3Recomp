@@ -47,12 +47,17 @@ struct SubmissionStep {
   float ticks{};
 };
 
+inline bool BothGrounded(int red, int blue) {
+  return red >= 200 && red <= 253 && blue >= 200 && blue <= 253;
+}
+
 class Fight {
   std::mutex guard_;
   Ufc3FightV1 frame_{};
   SampleData last_{};
   uint32_t serial_{};
   bool armed_{}, seen_live_{};
+  bool prevent_standup_{};
   uint32_t submission_{};
   static constexpr uint16_t directorButtons = 0xf300, dpadDown = 0x0002;
   uint16_t buttons_{}, captured_{}, pressed_{}, captureMask_{};
@@ -126,11 +131,13 @@ class Fight {
       return;
     }
     frame_ = {serial_, live, {s.stats[1], s.stats[0]}};
+    prevent_standup_ = false;
     submission_ = 0;
     captureMask_ = 0;
     if (live) {
       constexpr uint32_t all = UFC3_SUB_TIME | UFC3_SUB_PROTECT_P1 | UFC3_SUB_PROTECT_P2;
       for (const auto& api : controls) {
+        if (api.prevent_standup && api.prevent_standup(serial_) == 1) prevent_standup_ = true;
         if (s.wheel && api.submission_input && !step_.action) {
           captureMask_ = dpadDown;
           const auto action = api.submission_input(serial_, captured_, pressed_);
@@ -146,6 +153,11 @@ class Fight {
     if (step_.action) captureMask_ |= directorButtons;
     captured_ &= captureMask_;
     pressed_ = 0;
+  }
+
+  bool PreventStandup(uint32_t match) {
+    std::lock_guard lock(guard_);
+    return frame_.live && last_.match == match && prevent_standup_;
   }
 
   bool HideSubmissionHud() {

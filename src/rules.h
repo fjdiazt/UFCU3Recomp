@@ -65,6 +65,7 @@
 
 #include "gameplay_sliders.h"  // ufc3_sliders::SkipCount (skip_trace counter of sub_82B6EDB8, replaced here)
 #include "ref_stall_hide.h"
+#include "mod_fight.h"
 #include "judging.h"  // ufc3_judging: fair judging (misses, damage weights, UFC knockdown 10-8) + [judge] log
 
 REXCVAR_DEFINE_STRING(ufc3_rules, "game", "ufc3",
@@ -723,10 +724,18 @@ struct StallWatch {
   uint32_t frames = 0, counting = 0;   // frames since the watch started / frames the timer moved
 };
 inline StallWatch g_watch;
+inline int32_t YcPos(const uint8_t* base, uint32_t chr);
+inline bool PreventGroundStandup(const uint8_t* base) {
+  if (!ufc3_mod::provider.Ready()) return false;
+  const auto match = L32(base, 0x83574A08);
+  if (!ufc3_mod::fight.PreventStandup(match)) return false;
+  return ufc3_mod::BothGrounded(YcPos(base, L32(base, match + 380)), YcPos(base, L32(base, match + 384)));
+}
 // dt is in frames (1.0 a frame at 60 fps), the threshold too (stock 480 = 8 s of stall).
 inline void StallTimerStep(PPCContext& ctx, uint8_t* base) {
   const uint32_t mgr = ctx.r3.u32;
-  const int level = StandupsOff() ? kRefNever : RefPatienceLevel();
+  // Stop the timer before the referee starts a reset. Let an existing gesture finish.
+  const int level = StandupsOff() || PreventGroundStandup(base) ? kRefNever : RefPatienceLevel();
   const double dt = ctx.f1.f64;
   if (level == kRefNormal || level == kRefPatient) ctx.f1.f64 = dt * RefPatienceScale(level);
   const bool trace = REXCVAR_GET(ufc3_trace_refstate) && mgr >= 0x10000;
@@ -1000,8 +1009,7 @@ void YellowCardStallTick(PPCContext& ctx, uint8_t* base) {
   };
   // On a ground position (both 200-253) the fighter whose ground side is NOT set is on top (GetSt(36) = 1 = bottom:
   // the AI weighs its bottom-defence stats then). Off the ground the side can be stale: no top.
-  auto ground = [](int32_t p) { return p >= 200 && p <= 253; };
-  const int top = ground(pos[0]) && ground(pos[1]) && (side[0] >= 0) != (side[1] >= 0) ? (side[0] >= 0 ? 1 : 0) : -1;
+  const int top = ufc3_mod::BothGrounded(pos[0], pos[1]) && (side[0] >= 0) != (side[1] >= 0) ? (side[0] >= 0 ? 1 : 0) : -1;
   if (top >= 0) {
     // Ground break with a known top (review B3): only the top fighter can be carded, the bottom one never (he is the
     // one held down). Staller = top under kTopPerMin who landed no damage, whatever the bottom did.

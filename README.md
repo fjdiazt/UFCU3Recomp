@@ -2,6 +2,7 @@
 
 ## Fork changelog
 
+- Controls v1 plugins can pause the referee's ground inactivity timer during offline Exhibition without changing clinch breaks.
 - Controls v1 plugins can direct submission scoring and outcomes or hide the submission HUD independently during offline Exhibition. Older plugins keep their existing behavior.
 - Added [Plugins](#native-plugins) below Mods in Settings. Install trusted ZIPs and enable multiple native plugins together.
 - Controls v1 plugins can hold submission time and protect either corner from losing points independently. Older plugins that request a full freeze still work.

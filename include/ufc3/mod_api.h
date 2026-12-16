@@ -71,6 +71,8 @@ typedef struct Ufc3ControlsV1 {
   // Optional tail. Registers D-pad Down during live submissions on the first pad.
   // Return OFF to pass LB/RB and ABXY through, IDLE to capture them, or one action above.
   int32_t (__cdecl *submission_input)(uint32_t generation, uint32_t held, uint32_t pressed);
+  // Return 1 to suspend the referee's ground inactivity timer. Clinches are unaffected.
+  int32_t (__cdecl *prevent_standup)(uint32_t generation);
 } Ufc3ControlsV1;
 
 #ifdef __cplusplus
