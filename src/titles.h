@@ -1325,6 +1325,8 @@ inline void OnVenueHeader(PPCContext& ctx, uint8_t* base) {
 
 }  // namespace ufc3_titles
 
+namespace ufc3_direct { void TitleSwap(int red, int blue); }
+
 // Called from bare_knuckle.h's match-flow hook (declared there; main.cpp is the one unit that includes both).
 void ufc3_titles_OnMatchTick(uint8_t* base) { ufc3_titles::OnMatchTickImpl(base); }
 
@@ -1402,6 +1404,7 @@ extern "C" REX_FUNC(sub_82230488) {
     std::vector<uint8_t> tmp(base + kSettings, base + kSettings + kCorner);
     std::memmove(base + kSettings, base + kSettings + kCorner, kCorner);
     std::memcpy(base + kSettings + kCorner, tmp.data(), kCorner);
+    ufc3_direct::TitleSwap(red, blue);
     std::swap(red, blue);
     g_belt_corner = 0;
     BeginTitleFight(promo, cls, red, blue);

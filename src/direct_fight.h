@@ -5,11 +5,12 @@
 
 REXCVAR_DEFINE_STRING(
     ufc3_direct_fight, "", "ufc3",
-    "Experimental direct Exhibition: red:<id>,blue:<id>,class:hw,rules:pride,pad:none");
+    "Experimental direct Exhibition: red:<id>,blue:<id>,class:hw,rules:ufc,pad:none|red|blue|both");
 REX_EXTERN(__imp__sub_828EF838);
 REX_EXTERN(__imp__sub_82A12590);
 REX_EXTERN(sub_82ED6BC8);
 REX_EXTERN(sub_829C2DB8);
+REX_EXTERN(sub_823C41F8);
 REX_EXTERN(sub_82EE9BB0);
 
 namespace ufc3_direct {
@@ -56,6 +57,36 @@ inline void Arm() {
   state = State::Boot;
 }
 
+// Created fighters live in the profile. Ask Exhibition for its CAF page only.
+inline bool CreatedFighter(PPCContext& ctx, uint8_t* base, uint32_t db, int id, uint32_t info) {
+  std::memset(base + info, 0, 416);
+  S32(base, info + 40, spec.pride);
+  PPCContext call = ctx;
+  call.r3.u64 = info;
+  call.r4.u64 = db;
+  call.r5.u64 = spec.cls;
+  call.r6.u64 = 4;
+  call.r7.u64 = 0;
+  sub_82EF6038(call, base);
+  const auto entries = L32(base, info), count = L32(base, info + 12);
+  if (!entries) return false;
+  uint32_t found = 0;
+  if (count <= 150 && ufc3_quick::Readable(base, entries, 416 * count)) {
+    for (unsigned i = 0; i < count; ++i) {
+      const auto row = entries + i * 416;
+      if (L32(base, row + 396) != uint32_t(id)) continue;
+      if (found) { found = 0; break; }
+      found = row;
+    }
+  }
+  if (found) std::memcpy(base + info, base + found, 416);
+  call = ctx;
+  call.r3.u64 = entries;
+  call.r4.u64 = 2;
+  sub_8279DFD0(call, base);
+  return found != 0;
+}
+
 inline bool Fighters(PPCContext& ctx, uint8_t* base, uint32_t scratch) {
   namespace t = ufc3_titles;
   using ufc3_quick::Readable;
@@ -69,14 +100,18 @@ inline bool Fighters(PPCContext& ctx, uint8_t* base, uint32_t scratch) {
   for (unsigned i = 0; i < n; ++i) {
     const uint32_t r = table + 16 + i * t::kRecSize;
     int id = t::L16(base, r);
-    if ((id != spec.red && id != spec.blue)) continue;
+    if (IsCaf(id) || (id != spec.red && id != spec.blue)) continue;
     if (!t::PickRange(id) || id >= 1300 || !(t::L16(base, r + 2) & 0x8000)) return false;
-    rows.push_back({id, t::PickClass(L32(base, r + 0x58), t::kPride)});
+    rows.push_back({id, t::PickClass(L32(base, r + 0x58), spec.pride ? t::kPride : t::kUfc)});
   }
   for (int i = 0; i < 2; ++i) {
     const uint32_t info = scratch + 416 * i;
     const int id = i ? spec.blue : spec.red;
-    if (!UniquePick(rows, id, 0)) return false;
+    if (IsCaf(id)) {
+      if (!CreatedFighter(ctx, base, db, id, info)) return false;
+      continue;
+    }
+    if (!UniquePick(rows, id, spec.cls)) return false;
     PPCContext call = ctx;
     call.r3.u64 = info;
     sub_82ECF0E8(call, base);
@@ -111,26 +146,42 @@ inline void TryLoad(PPCContext& ctx, uint8_t* base) {
     uint32_t addr;
     ~Release() { REX_KERNEL_MEMORY()->SystemHeapFree(addr); }
   } release{scratch};
+  for (int pad : {spec.red_pad, spec.blue_pad}) {
+    if (pad < 0) continue;
+    S32(base, scratch, 0);
+    PPCContext poll = ctx;
+    poll.r3.u64 = pad;
+    poll.r4.u64 = scratch;
+    sub_823C41F8(poll, base);
+    // The SDK fallback reports a connected, idle pad 0 with an all-zero packet.
+    if (poll.r3.u32 || !L32(base, scratch)) return Reject(pad ? "missing gamepad 2" : "missing gamepad 1");
+  }
   if (!Fighters(ctx, base, scratch)) return Reject("unavailable fighter or class");
   REXLOG_INFO("[direct] ready");
   PPCContext call = ctx;
-  call.r4.u64 = true;
+  call.r4.u64 = spec.pride;
   __imp__sub_828F0A18(call, base);
-  base[kSettings + ufc3_quick::kClassByte] = uint8_t(0);
-  ufc3_legend::SeedMatchOptions(base, true);
-  S32(base, kSettings + 4, UINT32_MAX);
-  S32(base, kSettings + kCorner + 4, UINT32_MAX);
+  base[kSettings + ufc3_quick::kClassByte] = uint8_t(spec.cls);
+  ufc3_legend::SeedMatchOptions(base, spec.pride);
+  S32(base, kSettings + 4, uint32_t(spec.red_pad));
+  S32(base, kSettings + kCorner + 4, uint32_t(spec.blue_pad));
   call = ctx;
   call.r3.u64 = scratch;
   call.r4.u64 = scratch + 416;
   sub_829C2DB8(call, base);
   call = ctx;
   call.r3.u64 = kSettings;
-  call.r4.u64 = 20;
+  call.r4.u64 = spec.pride ? 20 : 7;
   call.r5.u64 = 0;
   call.r6.u64 = 16;
   sub_82ED9C08(call, base);
-  S32(base, kSettings + ufc3_quick::kRefField, 50700);
+  uint32_t ref = 507;
+  if (!spec.pride) {
+    call = ctx;
+    sub_827A87D0(call, base);
+    ref = L32(base, ufc3_ref::kStockTable + 4 * (call.r3.u32 % 6));
+  }
+  S32(base, kSettings + ufc3_quick::kRefField, ref * 100);
   // Replace the pending "next from title" with an explicit scene request.
   // Venue confirm (829C3464) also starts the loading wipe. Without it the loader waits forever.
   ufc3_quick::S16(base, flow + 76, 3);
@@ -144,6 +195,10 @@ inline void TryLoad(PPCContext& ctx, uint8_t* base) {
   sub_82EE9BB0(call, base);
   state = State::Loading;
   REXLOG_INFO("[direct] load");
+}
+
+inline void TitleSwap(int red, int blue) {
+  if (state == State::Loading && spec.red == red && spec.blue == blue) spec.SwapCorners();
 }
 
 inline uint32_t LiveCharacter(uint8_t* base, uint32_t match, int corner) {
@@ -168,9 +223,9 @@ inline void Observe(uint8_t* base) {
   const int a = int32_t(L32(base, kSettings + 4)), b = int32_t(L32(base, kSettings + kCorner + 4));
   if (!Matches(spec, L32(base, kSettings) / 100, L32(base, kSettings + kCorner) / 100, a, b) ||
       menus || ufc3_quick::g_automated_inputs.load() || ufc3_titles::GameMode(base) != 3 ||
-      base[kSettings + ufc3_quick::kRuleBlock + 2] != 1 ||
-      base[kSettings + ufc3_quick::kClassByte] || L32(base, kSettings + 0x32914) != 20)
-    return Reject("unexpected CPU setup");
+      base[kSettings + ufc3_quick::kRuleBlock + 2] != spec.pride ||
+      base[kSettings + ufc3_quick::kClassByte] != spec.cls || L32(base, kSettings + 0x32914) != (spec.pride ? 20u : 7u))
+    return Reject("unexpected Exhibition setup");
   if (prev == elapsed) return;
   if (prev < 0) {
     REXLOG_INFO("[direct] setup {} {} {} {} {} {} {} {}", ufc3_titles::GameMode(base),
@@ -253,13 +308,15 @@ extern "C" REX_FUNC(sub_828F4288) {
 // the arena setup in the first loader. Suppress its matchup only in the round loader.
 inline bool ufc3_direct_skip_presentation(uint32_t lr) {
   using namespace ufc3_direct;
-  return state == State::Loading && lr >= 0x82224FF8 && lr < 0x82225C60;
+  if (state != State::Loading) return false;
+  if (lr >= 0x82224FF8 && lr < 0x82225C60) return true;
+  return !spec.pride && ((lr >= 0x822298D0 && lr <= 0x8222F0EC) || lr == 0x82ED09DC);
 }
 REX_EXTERN(sub_82EE8998);
 REX_EXTERN(__imp__sub_82ED08E0);
 extern "C" REX_FUNC(sub_82ED08E0) {
   // PRIDE normally dismisses its loading screen inside the matchup branch at 822256E4.
-  if (ctx.lr == 0x82225614 && ufc3_direct::state == ufc3_direct::State::Loading) {
+  if (ctx.lr == 0x82225614 && ufc3_direct::state == ufc3_direct::State::Loading && ufc3_direct::spec.pride) {
     PPCContext call = ctx;
     call.r3.u64 = ufc3_quick::L32(base, ufc3_first_run::kSaveWrapperPtr);
     sub_82EE8998(call, base);

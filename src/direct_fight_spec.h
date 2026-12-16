@@ -1,14 +1,14 @@
 #pragma once
+
+#include <algorithm>
 #include <charconv>
 #include <optional>
 #include <span>
 #include <string_view>
 
 namespace ufc3_direct {
-struct Spec { int red, blue; };
-inline bool Matches(Spec spec, int red, int blue, int a, int b) {
-  return spec.red == red && spec.blue == blue && a == -1 && b == -1;
-}
+
+constexpr bool IsCaf(int id) { return id >= 1200 && id < 1240; }
 
 struct Candidate { int id, cls; };
 
@@ -22,18 +22,62 @@ inline bool UniquePick(std::span<const Candidate> rows, int id, int cls) {
   return found;
 }
 
-inline std::optional<Spec> Parse(std::string_view text) {
-  Spec spec{};
-  auto read = [&](std::string_view prefix, int& id) {
-    if (!text.starts_with(prefix)) return false;
-    text.remove_prefix(prefix.size());
-    auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
-    if (error != std::errc{} || id <= 0 || id >= 1200) return false;
-    text.remove_prefix(end - text.data());
-    return true;
-  };
-  if (!read("red:", spec.red) || !read(",blue:", spec.blue) || spec.red == spec.blue ||
-      text != ",rules:pride,class:hw,pad:none") return std::nullopt;
-  return spec;
+struct Spec {
+  int red = 0, blue = 0, cls = 0;
+  bool pride = false;
+  int red_pad = -1, blue_pad = -1;
+
+  void SwapCorners() {
+    std::swap(red, blue);
+    std::swap(red_pad, blue_pad);
+  }
+};
+
+inline bool Matches(const Spec& spec, int red, int blue, int a, int b) {
+  return spec.red == red && spec.blue == blue && spec.red_pad == a && spec.blue_pad == b;
 }
+
+inline std::optional<Spec> Parse(std::string_view text) {
+  constexpr std::string_view classes[] = {"hw", "lhw", "mw", "ww", "lw", "fw", "bw"};
+  Spec s;
+  bool has_class = false, has_rules = false, has_pad = false;
+  for (;;) {
+    const auto comma = text.find(',');
+    const auto item = text.substr(0, comma);
+    const auto colon = item.find(':');
+    if (colon == item.npos) return {};
+    const auto key = item.substr(0, colon), value = item.substr(colon + 1);
+    if (key == "red" || key == "blue") {
+      int& id = key == "red" ? s.red : s.blue;
+      if (id) return {};
+      const auto end = value.data() + value.size();
+      auto result = std::from_chars(value.data(), end, id);
+      if (result.ec != std::errc{} || result.ptr != end || id <= 0 ||
+          id >= 1240) return {};
+    } else if (key == "class" && !has_class) {
+      has_class = true;
+      const auto it = std::ranges::find(classes, value);
+      if (it == std::end(classes)) return {};
+      s.cls = int(it - classes);
+    } else if (key == "rules" && !has_rules) {
+      has_rules = true;
+      if (value != "ufc" && value != "pride") return {};
+      s.pride = value == "pride";
+    } else if (key == "pad" && !has_pad) {
+      has_pad = true;
+      if (value == "red") s.red_pad = 0;
+      else if (value == "blue") s.blue_pad = 0;
+      else if (value == "both") { s.red_pad = 0; s.blue_pad = 1; }
+      else if (value != "none") return {};
+    } else {
+      return {};
+    }
+    if (comma == text.npos) break;
+    text.remove_prefix(comma + 1);
+  }
+  if (!s.red || !s.blue || s.red == s.blue) return {};
+  if (s.pride && (s.cls == 1 || s.cls > 4)) return {};
+  return s;
+}
+
 }  // namespace ufc3_direct
