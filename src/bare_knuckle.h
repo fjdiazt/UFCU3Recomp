@@ -302,10 +302,21 @@ extern "C" REX_FUNC(__imp__XamInputGetState) {
     ++ufc3_quick::g_automated_inputs;
     ctx.r3.u64 = 0;
   }
-  if (ctx.r3.u32 != 0 || !state) return;
+  if (ctx.r3.u32 != 0 || !state) {
+    if (!user && ufc3_mod::provider.Ready()) ufc3_mod::fight.Pad(0);
+    return;
+  }
 #if defined(UFC3_NATIVE_HOOKS)
   if (UfcPhotoOnPad(base, user, state)) return;  // photo mode has the pad (src/native/ufc_photo.cpp)
 #endif
+  if (!user && ufc3_mod::provider.Ready()) {
+    const auto buttons = ufc3_bk::Load16(base, state + 4);
+    const auto filtered = ufc3_mod::fight.Pad(buttons);
+    if (buttons != filtered) {
+      base[state + 4] = uint8_t(filtered >> 8);
+      base[state + 5] = uint8_t(filtered);
+    }
+  }
   // Trace: every 2 s, the group flag words of the two newest gear objects in the
   // slot arrays [obj + 632 + 4*slot][handle], slots 0-3 (sub_82763888 writes
   // slots 0 and 1 for r6 = -1; +648 on are floats, not arrays).

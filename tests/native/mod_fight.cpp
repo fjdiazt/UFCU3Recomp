@@ -34,6 +34,105 @@ void SameFrameTwoProviders(SampleData sample) {
   }
 }
 
+void SubmissionHud(SampleData sample) {
+  Fight state;
+  static bool hidden;
+  Ufc3ControlsV1 controls[1]{};
+  controls[0].submission_input=[](uint32_t,uint32_t,uint32_t pressed)->int32_t {
+    if (pressed & 2) hidden = !hidden;
+    return UFC3_SUB_OFF;
+  };
+  controls[0].hold_submission=[](uint32_t)->int32_t { return hidden ? UFC3_SUB_HIDE_HUD : 0; };
+  auto tick=[&]{ ++sample.clock; state.Update(sample,controls); };
+  state.Begin();
+  tick(); tick();
+  assert(state.Pad(2)==2);
+  sample.wheel=1000;
+  tick();
+  assert(!state.Pad(2));
+  tick();
+  assert(!state.HideSubmissionHud()); // Held on entry.
+  state.Pad(0);
+  assert(state.Pad(0xf302)==0xf300);
+  tick();
+  assert(state.HideSubmissionHud() && !state.Holding() && !state.Holding(50) && !state.Holding(60));
+  state.Pad(2);
+  tick();
+  assert(state.HideSubmissionHud());
+  state.Pad(0);
+  state.Pad(2);
+  tick();
+  assert(!state.HideSubmissionHud());
+  hidden=true;
+  sample.wheel=0;
+  tick();
+  assert(!state.HideSubmissionHud() && state.Pad(2)==2);
+  sample.wheel=1000;
+  ++sample.clock;
+  state.Update(sample,nullptr,[](uint32_t)->int32_t {return 1;});
+  assert(!state.HideSubmissionHud() && state.Pad(2)==2);
+}
+
+void SubmissionInput(SampleData sample) {
+  Fight state;
+  Ufc3ControlsV1 controls[1]{};
+  controls[0].submission_input=[](uint32_t,uint32_t held,uint32_t pressed)->int32_t {
+    if (pressed & 0x1000) return UFC3_SUB_FINISH;
+    if (pressed & 0x2000) return UFC3_SUB_CANCEL;
+    if (pressed & 0x4000) return UFC3_SUB_REVERSE;
+    return held & 0x100 ? UFC3_SUB_P1 : UFC3_SUB_IDLE;
+  };
+  auto tick=[&]{ ++sample.clock; state.Update(sample,controls); };
+  state.Begin();
+  tick(); tick();
+  const auto gen=state.Snapshot().generation;
+  assert(state.Pad(0x1000)==0x1000);
+  sample.wheel=1000;
+  tick();
+  assert(!state.Pad(0x1000));
+  tick();
+  assert(!state.TakeStep(1000,gen).action);
+  assert(state.Pad(0x180)==0x80); // RS click passes through.
+  tick();
+  assert(state.Holding(50) && state.Holding(60) && !state.Holding());
+  assert(!state.TakeStep(999,gen).action && !state.TakeStep(1000,gen+1).action);
+  auto step=state.TakeStep(1000,gen);
+  assert(step.action==UFC3_SUB_P1 && step.ticks==1);
+  assert(!state.TakeStep(1000,gen).action);
+  tick();
+  assert(state.TakeStep(1000,gen).action==UFC3_SUB_P1);
+  state.Pad(0);
+  tick();
+  assert(!state.Holding(50) && !state.Holding(60));
+  state.ClearMenuInput();
+  tick();
+  state.Pad(0x2000);
+  tick();
+  assert(!state.TakeStep(1000,gen).action);
+  state.Pad(0);
+  state.Pad(0x2000);
+  tick();
+  assert(state.TakeStep(1000,gen).action==UFC3_SUB_CANCEL);
+  state.Pad(0);
+  state.Pad(0x4000); state.Pad(0);
+  tick();
+  assert(state.TakeStep(1000,gen).action==UFC3_SUB_REVERSE);
+  assert(state.Escape(1000,gen)==UFC3_SUB_REVERSE);
+  state.Pad(0x1000);
+  sample.wheel=2000;
+  tick();
+  assert(!state.Escape(2000,gen) && !state.TakeStep(2000,gen).action);
+  state.Pad(0); state.Pad(0x1000);
+  sample.paused=true;
+  tick();
+  sample.paused=false;
+  tick();
+  assert(!state.TakeStep(2000,gen).action);
+  sample.wheel=0;
+  tick();
+  assert(state.Pad(0xf300)==0xf300);
+}
+
 int main() {
   Fight state;
   SampleData input{.match=77, .fighter={50,60}, .mode=3, .phase=-1, .clock=1};
@@ -43,6 +142,8 @@ int main() {
     for (int z=0; z<7; ++z) { st.current[z]=70+i; st.maximum[z]=90; }
   }
   SameFrameTwoProviders(input);
+  SubmissionHud(input);
+  SubmissionInput(input);
   static int flags;
   Ufc3ControlsV1 split[2]{};
   split[0].hold_submission=[](uint32_t){return flags;};
