@@ -67,9 +67,9 @@ inline void Loss(PPCRegister& mask, unsigned side, uint32_t p, uint32_t m, unsig
   });
 }
 
-inline bool Hold(uint32_t root) {
+inline bool Hold(uint32_t root, uint32_t scorer = 0) {
   if (!provider.Ready()) return false;
-  const auto held = fight.Holding();
+  const auto held = fight.Holding(scorer);
   if (!held) return false;
   auto base = REX_KERNEL_MEMORY()->virtual_membase();
   auto m = L32(base,ufc3_titles::kMatchPtr);
@@ -112,4 +112,7 @@ void ufc3_mod_wheel_step(PPCRegister& delta, PPCRegister& wheel) {
   if (wheel.u32 >= 168 && ufc3_mod::Hold(wheel.u32-168)) delta.f64 = 0;
 }
 
-bool ufc3_mod_wheel_hold(PPCRegister& root) { return ufc3_mod::Hold(root.u32); }
+// Both accumulators keep the fighter earning points in r30, regardless of wheel ownership.
+bool ufc3_mod_wheel_hold(PPCRegister& root, PPCRegister& scorer) {
+  return scorer.u32 && ufc3_mod::Hold(root.u32, scorer.u32);
+}

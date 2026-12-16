@@ -46,7 +46,8 @@ class Fight {
   Ufc3FightV1 frame_{};
   SampleData last_{};
   uint32_t serial_{};
-  bool armed_{}, seen_live_{}, holding_{};
+  bool armed_{}, seen_live_{};
+  uint32_t submission_{};
   double offset_{};
 
  public:
@@ -105,10 +106,15 @@ class Fight {
       return;
     }
     frame_ = {serial_, live, {s.stats[1], s.stats[0]}};
-    holding_ = false;
+    submission_ = 0;
     if (live) {
-      for (const auto& api : controls)
-        if (api.hold_submission && api.hold_submission(serial_) == 1) holding_ = true;
+      constexpr uint32_t all = UFC3_SUB_TIME | UFC3_SUB_PROTECT_P1 | UFC3_SUB_PROTECT_P2;
+      for (const auto& api : controls) {
+        if (!api.hold_submission) continue;
+        const uint32_t flags = api.hold_submission(serial_);
+        if (flags == 1) submission_ |= all;
+        else if (!(flags & ~all)) submission_ |= flags;
+      }
     }
   }
 
@@ -123,9 +129,14 @@ class Fight {
     return raw > offset_ ? raw - offset_ : 0;
   }
 
-  uint32_t Holding() {
+  uint32_t Holding(uint32_t scorer = 0) {
     std::lock_guard lock(guard_);
-    return frame_.live && holding_ ? frame_.generation : 0;
+    if (!frame_.live || !submission_) return 0;
+    // Red scores against P1 blue. Blue scores against P2 red.
+    const auto flag = !scorer ? UFC3_SUB_TIME :
+                      scorer == last_.fighter[0] ? UFC3_SUB_PROTECT_P1 :
+                      scorer == last_.fighter[1] ? UFC3_SUB_PROTECT_P2 : 0;
+    return (submission_ & flag) ? frame_.generation : 0;
   }
 
   uint32_t Eligible(uint32_t match, uint32_t fighter, uint32_t side) {
