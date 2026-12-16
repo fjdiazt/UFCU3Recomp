@@ -10,6 +10,7 @@ struct SampleData {
   uint32_t round{};
   bool paused{}, ended{};
   Ufc3StatsV1 stats[2]{};
+  uint32_t wheel{}; // Active submission root.
 };
 
 inline bool ValidStats(const Ufc3StatsV1& s) {
@@ -41,6 +42,11 @@ inline bool Unresolved(int32_t score, float remaining) {
   return score > -100 && score < 100 && std::isfinite(remaining) && remaining > 0;
 }
 
+struct SubmissionStep {
+  int action{};
+  float ticks{};
+};
+
 class Fight {
   std::mutex guard_;
   Ufc3FightV1 frame_{};
@@ -48,6 +54,10 @@ class Fight {
   uint32_t serial_{};
   bool armed_{}, seen_live_{};
   uint32_t submission_{};
+  static constexpr uint16_t directorButtons = 0xf300, dpadDown = 0x0002;
+  uint16_t buttons_{}, captured_{}, pressed_{}, captureMask_{};
+  SubmissionStep step_{};
+  int escape_{};
   double offset_{};
 
  public:
@@ -58,6 +68,9 @@ class Fight {
     seen_live_ = false;
     frame_ = {};
     last_ = {};
+    buttons_ = captured_ = pressed_ = captureMask_ = 0;
+    step_ = {};
+    escape_ = 0;
     offset_ = 0;
   }
 
@@ -90,7 +103,14 @@ class Fight {
                       s.clock > last_.clock && last_.clock >= 0;
     if (live) seen_live_ = true;
     if (s.round != last_.round) offset_ = 0;
+    const bool continuing = live && frame_.live && s.wheel && s.wheel == last_.wheel;
+    const auto ticks = continuing ? s.clock - last_.clock : 0.f;
     last_ = s;
+    step_ = {};
+    if (!continuing) {
+      captured_ = pressed_ = 0;
+      escape_ = 0;
+    }
     // A transient invalid fighter reading must not advance the bell to raw time.
     if (live) {
       double elapsed = s.clock;
@@ -107,15 +127,63 @@ class Fight {
     }
     frame_ = {serial_, live, {s.stats[1], s.stats[0]}};
     submission_ = 0;
+    captureMask_ = 0;
     if (live) {
       constexpr uint32_t all = UFC3_SUB_TIME | UFC3_SUB_PROTECT_P1 | UFC3_SUB_PROTECT_P2;
       for (const auto& api : controls) {
+        if (s.wheel && api.submission_input && !step_.action) {
+          captureMask_ = dpadDown;
+          const auto action = api.submission_input(serial_, captured_, pressed_);
+          if (action >= UFC3_SUB_IDLE && action <= UFC3_SUB_REVERSE) step_ = {action, ticks};
+        }
         if (!api.hold_submission) continue;
         const uint32_t flags = api.hold_submission(serial_);
         if (flags == 1) submission_ |= all;
-        else if (!(flags & ~all)) submission_ |= flags;
+        else if (!(flags & ~(all | UFC3_SUB_HIDE_HUD))) submission_ |= flags;
       }
+      if (step_.action > UFC3_SUB_IDLE) submission_ |= UFC3_SUB_PROTECT_P1 | UFC3_SUB_PROTECT_P2;
     }
+    if (step_.action) captureMask_ |= directorButtons;
+    captured_ &= captureMask_;
+    pressed_ = 0;
+  }
+
+  bool HideSubmissionHud() {
+    std::lock_guard lock(guard_);
+    return frame_.live && last_.wheel && (submission_ & UFC3_SUB_HIDE_HUD);
+  }
+
+  void ClearMenuInput() {
+    std::lock_guard lock(guard_);
+    // A/B held while closing Settings must be released before they can resolve a submission.
+    buttons_ = directorButtons | dpadDown;
+    captured_ = pressed_ = captureMask_ = 0;
+    step_ = {};
+  }
+
+  uint16_t Pad(uint16_t buttons) {
+    std::lock_guard lock(guard_);
+    const auto down = buttons & ~buttons_ & captureMask_;
+    buttons_ = buttons;
+    if (!frame_.live || !captureMask_) return buttons;
+    // Never turn a button held entering the wheel into an immediate finish.
+    pressed_ |= down;
+    captured_ = (captured_ & buttons) | down;
+    return buttons & ~captureMask_;
+  }
+
+  SubmissionStep TakeStep(uint32_t root, uint32_t generation) {
+    std::lock_guard lock(guard_);
+    if (!frame_.live || generation != serial_ || last_.wheel != root || step_.action <= UFC3_SUB_IDLE) return {};
+    const auto result = step_;
+    step_.action = UFC3_SUB_IDLE;
+    if (result.action == UFC3_SUB_ESCAPE || result.action == UFC3_SUB_REVERSE) escape_ = result.action;
+    return result;
+  }
+
+  int Escape(uint32_t root, uint32_t generation) {
+    std::lock_guard lock(guard_);
+    return frame_.live && generation == serial_ && root == last_.wheel ? escape_ : 0;
   }
 
   Ufc3FightV1 Snapshot() {

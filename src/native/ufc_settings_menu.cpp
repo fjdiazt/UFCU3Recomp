@@ -441,6 +441,7 @@ class Menu final : public rex::ui::ImGuiDialog {
  protected:
   void OnClose() override {
     g_menu = nullptr;
+    ufc3_mod::fight.ClearMenuInput();
     g_open.store(false);
     if (auto* d = imgui_drawer()) d->SetGamepadInput(false, 0, 0, 0);
     REXLOG_INFO("[settings] menu closed");

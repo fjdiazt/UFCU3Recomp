@@ -422,3 +422,22 @@ address = 0x82CF7A6C
 name = "ufc3_mod_wheel_hold"
 registers = ["r31", "r30"]
 jump_address_on_true = 0x82CF7BC8
+
+# Active wheel owner, before recalculating the signed score and testing timeout.
+[[midasm_hook]]
+address = 0x82E34790
+name = "ufc3_mod_submission_step"
+registers = ["r27"]
+
+# Defender won. Select the standard escape or try the alternate move first.
+[[midasm_hook]]
+address = 0x82E32D48
+name = "ufc3_mod_submission_escape"
+registers = ["r27", "r3"]
+
+# SUB_hud draw. Skip both the layout and the fighter strips, using its normal return.
+[[midasm_hook]]
+address = 0x82D158B4
+name = "ufc3_mod_hide_submission_hud"
+registers = []
+jump_address_on_true = 0x82D15934

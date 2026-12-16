@@ -52,8 +52,13 @@ typedef struct Ufc3UiV1 {
   int32_t (__cdecl *toggle)(uint32_t column, const char* label, int32_t checked);
 } Ufc3UiV1;
 
-// hold_submission returns a combination of these flags. Legacy 1 freezes all three.
-enum { UFC3_SUB_TIME = 2, UFC3_SUB_PROTECT_P1 = 4, UFC3_SUB_PROTECT_P2 = 8 };
+// Legacy 1 freezes time and scoring, leaving the HUD visible.
+enum { UFC3_SUB_TIME = 2, UFC3_SUB_PROTECT_P1 = 4, UFC3_SUB_PROTECT_P2 = 8, UFC3_SUB_HIDE_HUD = 16 };
+
+enum {
+  UFC3_SUB_OFF, UFC3_SUB_IDLE, UFC3_SUB_P1, UFC3_SUB_P2,
+  UFC3_SUB_CANCEL, UFC3_SUB_FINISH, UFC3_SUB_ESCAPE, UFC3_SUB_REVERSE
+};
 
 typedef struct Ufc3ControlsV1 {
   uint32_t size, version;
@@ -63,6 +68,9 @@ typedef struct Ufc3ControlsV1 {
   void (__cdecl *shutdown)();
   double (__cdecl *round_elapsed)(uint32_t generation, uint32_t round, double elapsed_ticks);
   int32_t (__cdecl *hold_submission)(uint32_t generation);
+  // Optional tail. Registers D-pad Down during live submissions on the first pad.
+  // Return OFF to pass LB/RB and ABXY through, IDLE to capture them, or one action above.
+  int32_t (__cdecl *submission_input)(uint32_t generation, uint32_t held, uint32_t pressed);
 } Ufc3ControlsV1;
 
 #ifdef __cplusplus

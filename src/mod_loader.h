@@ -2,6 +2,7 @@
 #include "../include/ufc3/mod_api.h"
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <mutex>
 #include <memory>
@@ -66,7 +67,8 @@ class Loader {
     table.size = sizeof(table);
     using Entry = int32_t(__cdecl*)(uint32_t, Ufc3ControlsV1*);
     if (reinterpret_cast<Entry>(fn)(1, &table) != 1 || table.version != 1 ||
-        table.size < sizeof(table) || !table.shutdown) return false;
+        table.size < offsetof(Ufc3ControlsV1, submission_input) || !table.shutdown) return false;
+    if (table.size < sizeof(table)) table.submission_input = nullptr;
     modules_.back().controls = true;
     controls_.push_back(table);
     return table.draw && table.block_loss;
