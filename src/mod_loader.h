@@ -68,7 +68,8 @@ class Loader {
     using Entry = int32_t(__cdecl*)(uint32_t, Ufc3ControlsV1*);
     if (reinterpret_cast<Entry>(fn)(1, &table) != 1 || table.version != 1 ||
         table.size < offsetof(Ufc3ControlsV1, submission_input) || !table.shutdown) return false;
-    if (table.size < sizeof(table)) table.submission_input = nullptr;
+    if (table.size < offsetof(Ufc3ControlsV1, prevent_standup)) table.submission_input = nullptr;
+    if (table.size < sizeof(table)) table.prevent_standup = nullptr;
     modules_.back().controls = true;
     controls_.push_back(table);
     return table.draw && table.block_loss;

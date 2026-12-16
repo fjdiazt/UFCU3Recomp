@@ -2,6 +2,7 @@
 
 ## Fork changelog
 
+- Controls v1 plugins can pause the referee's ground inactivity timer during offline Exhibition without changing clinch breaks.
 - Controls v1 plugins can direct submission scoring and outcomes or hide the submission HUD independently during offline Exhibition. Older plugins keep their existing behavior.
 - [Direct launch](#direct-launch) accepts `mode:practice` for an untimed gym session with the same fighters and controls. Exhibition remains the default.
 - [Direct Exhibition](#direct-launch) now supports saved fighters, UFC and PRIDE weight classes, and independent CPU or gamepad control. No plugin required.

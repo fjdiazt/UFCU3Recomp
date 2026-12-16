@@ -34,6 +34,30 @@ void SameFrameTwoProviders(SampleData sample) {
   }
 }
 
+void RefereeStandup(SampleData sample) {
+  assert(BothGrounded(200,253) && BothGrounded(236,236));
+  assert(!BothGrounded(199,200) && !BothGrounded(253,254) && !BothGrounded(106,106));
+  Fight state;
+  Ufc3ControlsV1 plugins[2]{};
+  plugins[1].prevent_standup=[](uint32_t gen)->int32_t { return gen==1 ? 1 : 2; };
+  auto tick=[&]{ ++sample.clock; state.Update(sample,plugins); };
+  state.Begin();
+  tick();
+  assert(!state.PreventStandup(sample.match));
+  tick();
+  assert(state.PreventStandup(sample.match) && !state.PreventStandup(sample.match+1));
+  assert(!state.Holding() && !state.Holding(50) && !state.Holding(60));
+  sample.paused=true;
+  tick();
+  assert(!state.PreventStandup(sample.match));
+  sample.paused=false;
+  tick();
+  assert(state.PreventStandup(sample.match));
+  state.Begin();
+  tick(); tick();
+  assert(!state.PreventStandup(sample.match));
+}
+
 void SubmissionHud(SampleData sample) {
   Fight state;
   static bool hidden;
@@ -142,6 +166,7 @@ int main() {
     for (int z=0; z<7; ++z) { st.current[z]=70+i; st.maximum[z]=90; }
   }
   SameFrameTwoProviders(input);
+  RefereeStandup(input);
   SubmissionHud(input);
   SubmissionInput(input);
   static int flags;
