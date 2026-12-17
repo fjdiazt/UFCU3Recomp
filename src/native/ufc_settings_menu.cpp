@@ -319,7 +319,7 @@ static int32_t ShapeSlider(const char* label, float* value, float low, float hig
   float next = *value;
   if (right || reset) next = low < 0 ? 0.f : 1.f;
   else if ((minus && next > low) || (plus && next < high)) {
-    const float step = float((std::round(double(next) * 1000) + (plus ? 100 : -100)) / 1000);
+    const float step = float((std::round(double(next) * 1000) + (plus ? 10 : -10)) / 1000);
     next = plus ? std::min(step, high) : std::max(step, low);
   }
   if (next != *value) {
