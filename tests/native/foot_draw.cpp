@@ -21,7 +21,9 @@ int main() {
     assert(!draw.Add(bytes.data(),20,-1,b,p));
     assert(bytes==original);
     assert(draw.Add(bytes.data(),3,-1,b,p));
+    for(int i=4;i<20;i++) assert(draw.AddMatrix(bytes.data(),i,p.foot));
     draw.Apply();
+    assert(draw.Changed(bytes.data()+48*19));
     assert(!memcmp(bytes.data()+48,original.data()+48,48));
     auto m=bytes.data()+96;
     assert(std::abs(LoadScalar(m+12)-12)<.0001f);

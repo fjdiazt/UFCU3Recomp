@@ -296,6 +296,39 @@ ImFont* SemiboldFont(float px) {
 }
 
 // ------------------------------------------------------------------------------------- the menu
+static int32_t ShapeSlider(const char* label, float* value, float low, float high) {
+  ImGui::PushID(label);
+  const float font = ImGui::GetFontSize();
+  const float side = ImGui::GetFrameHeight();
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(label);
+  ImGui::SameLine(12.5f * font);
+  const bool minus = ImGui::Button("-", ImVec2(side, side));
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(16 * font);
+  const bool changed = ImGui::SliderFloat("##value", value, low, high, "%.3f");
+  const bool finished = ImGui::IsItemDeactivatedAfterEdit();
+  const bool right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
+  ImGui::SameLine();
+  const bool plus = ImGui::Button("+", ImVec2(side, side));
+  ImGui::SameLine();
+  const bool reset = ImGui::Button("Reset");
+  ImGui::PopID();
+
+  // Ctrl-click can place a value outside slider travel. Step back without snapping to the limit.
+  float next = *value;
+  if (right || reset) next = low < 0 ? 0.f : 1.f;
+  else if ((minus && next > low) || (plus && next < high)) {
+    const float step = float((std::round(double(next) * 1000) + (plus ? 100 : -100)) / 1000);
+    next = plus ? std::min(step, high) : std::max(step, low);
+  }
+  if (next != *value) {
+    *value = next;
+    return 3;  // Changed and finished. Save this click immediately.
+  }
+  return int(changed) | (finished ? 2 : 0);
+}
+
 class Menu;
 Menu* g_menu = nullptr;           // UI thread only
 std::atomic<bool> g_open{false};  // read by the pad hook (guest thread)
@@ -466,16 +499,18 @@ class Menu final : public rex::ui::ImGuiDialog {
         show_shapes_ = false;
       }
       static const Ufc3ShapeUiV1 controls{
-        [](const char* label, float* value, float low, float high) -> int32_t {
-          bool changed = ImGui::SliderFloat(label, value, low, high, "%.3f");
-          return int(changed) | (ImGui::IsItemDeactivatedAfterEdit() ? 2 : 0);
-        },
+        ShapeSlider,
         [](const char* label) -> int32_t { return ImGui::Button(label); },
         [](const char* label) { ImGui::TextUnformatted(label); }
       };
       shape_epoch_ = bd::gpu::FootEpoch();
       ImGui::PushID(int(shape_epoch_));
-      ufc3_mod::provider.VisitProportions([&](const auto& api) { api.edit(&controls, shape_epoch_); });
+      ufc3_mod::provider.VisitProportions([&](const auto& api) {
+        if (api.body) api.body->edit(&controls, shape_epoch_, [](const char* name) -> int32_t {
+          return ImGui::CollapsingHeader(name);
+        });
+        else api.edit(&controls, shape_epoch_);
+      });
       ImGui::PopID();
     } else {
       FinishShape();

@@ -25,7 +25,7 @@ inline void StoreMatrix(uint8_t* dest,const float m[3][4]) {
 // Stage every slot before committing any. Dispatch can exit early.
 class ScopedFootDraw {
   struct Slot { uint8_t* ptr; uint8_t saved[48]; float next[3][4]; };
-  Slot slots[4];
+  Slot slots[20];
   unsigned count{};
   bool applied{};
   void (*report)(bool){};
@@ -34,15 +34,19 @@ class ScopedFootDraw {
   ScopedFootDraw()=default;
   ScopedFootDraw(const ScopedFootDraw&)=delete;
   bool Add(uint8_t* palette,int foot,int toe,const float* base,const Ufc3FootPatchV1& p) {
+    return AddMatrix(palette,foot,p.foot,toe,p.toe,base);
+  }
+  bool AddMatrix(uint8_t* palette,int foot,const float matrix[3][4],int toe=-1,
+                 const float (*tip)[4]=nullptr,const float* base=nullptr) {
     if(applied || foot<0 || foot>=20 || toe>=20 || toe==foot || toe< -1 ||
-       count+1+(toe>=0)>4) return false;
+       count+1+(toe>=0)>20 || (toe>=0 && (!tip || !base))) return false;
     auto start=count;
     for(int which=0;which<=int(toe>=0);which++) {
       auto& slot=slots[start+which];
       slot.ptr=palette+48*(which?toe:foot);
       for(unsigned i=0;i<start;i++) if(slot.ptr==slots[i].ptr) return false;
       memcpy(slot.saved,slot.ptr,48);
-      const auto& patch=which?p.toe:p.foot;
+      auto patch=which?tip:matrix;
       for(int i=0;i<3;i++) {
         for(int j=0;j<4;j++) {
           float v=j==3?LoadScalar(slot.saved+16*i+12):0;
@@ -50,8 +54,8 @@ class ScopedFootDraw {
             float m=LoadScalar(slot.saved+16*i+4*k);
             v+=m*patch[k][j];
             if(which && j==3) {
-              float delta=p.foot[k][3]-base[k];
-              for(int a=0;a<3;a++) delta+=p.foot[k][a]*base[a];
+              float delta=matrix[k][3]-base[k];
+              for(int a=0;a<3;a++) delta+=matrix[k][a]*base[a];
               v+=(LoadScalar(slots[start].saved+16*i+4*k)-m)*delta;
             }
           }

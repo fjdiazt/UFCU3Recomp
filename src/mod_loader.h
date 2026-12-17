@@ -50,7 +50,7 @@ class Loader {
   std::vector<Module> modules_;
   std::vector<Ufc3ControlsV1> controls_;
   Ufc3ModV2 ai_{};
-  Ufc3ProportionsV1 shapes_{};
+  struct Shapes : Ufc3ProportionsV1 { const Ufc3BodyV1* body; } shapes_{};
   std::atomic<bool> shapes_ready_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
@@ -125,11 +125,18 @@ class Loader {
       if (ai && !InitAi(ai)) return reject(path, "invalid AI v2 interface");
       if (auto fn=GetProcAddress(handle, "ufc3_mod_proportions_v1")) {
         if (!controls || shapes_.bind) return reject(path, "one Controls provider may supply proportions");
-        shapes_.size=sizeof(shapes_);
+        shapes_.size=sizeof(Ufc3ProportionsV1);
         if (reinterpret_cast<Ufc3ProportionsInitV1>(fn)(1,&shapes_)!=1 ||
-            shapes_.size!=sizeof(shapes_) || shapes_.version!=1 ||
+            shapes_.size!=sizeof(Ufc3ProportionsV1) || shapes_.version!=1 ||
             !shapes_.bind || !shapes_.edit || !shapes_.patch)
           return reject(path, "invalid proportions v1 interface");
+        if (auto init=GetProcAddress(handle,"ufc3_mod_body_v1")) {
+          auto body=reinterpret_cast<Ufc3BodyInitV1>(init)();
+          if (!body || body->size!=sizeof(*body) || body->version!=1 ||
+              !body->edit || !body->group || !body->patch)
+            return reject(path,"invalid body v1 interface");
+          shapes_.body=body;
+        }
       }
     }
     if (settings) {

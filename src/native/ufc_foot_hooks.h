@@ -133,10 +133,13 @@ void ObserveRoster(uint8_t* base,uint32_t serial) {
       return;
     }
     actors[role]={id,ch};
-    for(unsigned j=0;j<count;j++) for(int foot=0;foot<2;foot++)
-      if(!memcmp(base+names+j*80,foot?"Bip R Foot":"Bip L Foot",11))
-        actors[role].ankle[foot]=j+1;
-    if(!actors[role].ankle[0] || !actors[role].ankle[1]) return;
+    for(unsigned j=0;j<count;j++) {
+      auto s=reinterpret_cast<const char*>(base+names+j*80);
+      std::string_view name(s,strnlen(s,16));
+      for(unsigned k=0;k<std::size(anchors);k++)
+        if(name==anchors[k].name) actors[role].bone[k]=j+1;
+    }
+    if(!actors[role].bone[0] || !actors[role].bone[1]) return;
     ids[side]=id;
     instances[side]=ch;
   }
@@ -144,11 +147,11 @@ void ObserveRoster(uint8_t* base,uint32_t serial) {
   previous=serial;
 }
 
-bool FootPosition(const FootActor& actor,unsigned side,float out[3]) {
+bool JointPosition(const FootActor& actor,unsigned joint,float out[3]) {
   auto base=REX_KERNEL_MEMORY()->virtual_membase();
   auto ch=actor.instance;
   if(!Range(base,ch,1648) || L32(base,ch+1644)/100!=actor.id) return false;
-  auto a=AnkleAddress(L32(base,ch+180),L32(base,ch+188),actor.ankle[side]);
+  auto a=AnkleAddress(L32(base,ch+180),L32(base,ch+188),actor.bone[joint]);
   if(!a || !Range(base,a,12)) return false;
   for(int k=0;k<3;k++) out[k]=std::bit_cast<float>(L32(base,a+4*k));
   return true;

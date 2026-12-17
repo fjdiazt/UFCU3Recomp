@@ -23,6 +23,9 @@ using Point=std::array<float,3>;
 struct Piece {
   uint32_t vertices;
   int foot[2]{-1,-1},toe[2]{-1,-1};
+  uint32_t groups[20]{};
+  uint8_t joint[20]{}; // One-based anchor per palette slot.
+  bool body{};
   Point samples[5];
   Ufc3FootFrameV1 frame[2]{};
 };
@@ -33,6 +36,7 @@ FootActor fighters[2];
 bool editing;
 Ufc3FootFrameV1 frames[2][2];
 unsigned traced[2][2];
+bool bodyTraced[2];
 unsigned primary[2][2];
 
 void CheckRestore(bool restored) {
@@ -112,6 +116,7 @@ void SetFootRoster(const Ufc3RosterV1& roster,const FootActor* actors) {
   if(actors) std::copy_n(actors,2,fighters);
   memset(frames,0,sizeof frames);
   memset(traced,0,sizeof traced);
+  memset(bodyTraced,0,sizeof bodyTraced);
   memset(primary,0,sizeof primary);
   ufc3_mod::provider.VisitProportions([&](const auto& api){api.bind(actors?&roster:nullptr);});
   active=roster.generation;
@@ -125,33 +130,54 @@ void ObserveModel(uint8_t* base,uint32_t model) {
   auto size=Word(p+4),mc=Word(p+24),mo=Word(p+28),bc=Word(p+32),bo=Word(p+40);
   p+=8;
   if(mc>512 || bc>512 || mo>size || bo>size || 184*mc>size-mo || 80*bc>size-bo) return;
+  uint32_t groups[512]{};
+  ufc3_mod::provider.VisitProportions([&](const auto& api) {
+    if(!api.body) return;
+    for(unsigned i=0;i<bc;i++) {
+      auto bone=p+bo+80*i;
+      char name[17]{};
+      memcpy(name,bone,16);
+      groups[i]=api.body->group(name);
+      auto parent=Word(bone+48);
+      if(!groups[i] && parent<i) groups[i]=groups[parent];
+    }
+  });
   for(unsigned i=0;i<mc;i++) {
     auto h=p+mo+184*i;
     auto cnt=Word(h+8),n=Word(h),pos=Word(h+104),nw=Word(h+92),weights=Word(h+108);
-    if(cnt>20 || !n || n>65535 || pos>size || 28*n+4>size-pos || Word(h+100)!=1 ||
-       nw>4 || !nw || weights>size || nw*8*n>size-weights) continue;
+    auto layers=Word(h+100);
+    if(cnt>20 || !n || n>65535 || pos>size || !layers || layers>7 || (28*n+4)*layers>size-pos ||
+       nw>5 || !nw || weights>size || nw*8*n>size-weights) continue;
     Piece piece{n};
     for(unsigned j=0;j<cnt;j++) {
       unsigned id=Word(h+12+4*j);
       if(!id || id>bc) continue;
       auto s=reinterpret_cast<const char*>(p+bo+80*(id-1));
       std::string_view name(s,strnlen(s,16));
+      if(groups[id-1]!=UINT32_MAX) piece.groups[j]=groups[id-1];
+      piece.body|=piece.groups[j]!=0;
+      for(unsigned k=0;k<std::size(anchors);k++)
+        if(anchors[k].name==name) piece.joint[j]=k+1;
       if(name=="Bip L Foot") piece.foot[0]=j;
       if(name=="Bip R Foot") piece.foot[1]=j;
       if(name=="Bip L Toe0") piece.toe[0]=j;
       if(name=="Bip R Toe0") piece.toe[1]=j;
     }
-    if(piece.foot[0]<0 && piece.foot[1]<0) continue;
-    auto start=p+pos+4;
+    if(!piece.body && piece.foot[0]<0 && piece.foot[1]<0) continue;
+    // Facial meshes prefix the base positions with one offset per morph layer.
+    auto start=p+pos+4*layers;
     for(unsigned j=0;j<5;j++) piece.samples[j]=Position(start+28*SampleAt(n,j));
     for(int j=0;j<2;j++) if(piece.foot[j]>=0 && piece.toe[j]>=0)
       piece.frame[j]=Measure(start,p+weights,n,nw,piece.foot[j],piece.toe[j]);
     std::lock_guard guard(lock);
-    if(std::any_of(pieces.begin(),pieces.end(),[&](auto& other){
+    auto existing=std::find_if(pieces.begin(),pieces.end(),[&](auto& other){
         return other.vertices==n && !memcmp(other.samples,piece.samples,sizeof piece.samples) &&
-          !memcmp(other.foot,piece.foot,sizeof piece.foot) && !memcmp(other.toe,piece.toe,sizeof piece.toe);
-    })) continue;
-    if(pieces.size()>=256) pieces.erase(pieces.begin());
+          !memcmp(other.groups,piece.groups,sizeof piece.groups) &&
+          !memcmp(other.joint,piece.joint,sizeof piece.joint) && !memcmp(other.toe,piece.toe,sizeof piece.toe);
+    });
+    // Keep reused meshes through consecutive fights and CAF outfit changes.
+    if(existing!=pieces.end()) pieces.erase(existing);
+    else if(pieces.size()>=512) pieces.erase(pieces.begin());
     pieces.push_back(piece);
     if(Trace()) REXLOG_INFO("[foot] mesh {} frames {} {}",n,piece.frame[0].unitsPerMm,piece.frame[1].unitsPerMm);
   }
@@ -174,7 +200,8 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
     if(candidate.vertices!=size/stride) continue;
     auto s=Match(candidate,v);
     if(!s) continue;
-    if(piece && (memcmp(candidate.foot,piece->foot,sizeof piece->foot) ||
+    if(piece && (memcmp(candidate.groups,piece->groups,sizeof piece->groups) ||
+                 memcmp(candidate.joint,piece->joint,sizeof piece->joint) ||
                  memcmp(candidate.toe,piece->toe,sizeof piece->toe))) return;
     piece=&candidate;
     scale=s;
@@ -182,23 +209,25 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
   if(!piece) return;
   int owner=editing?0:-1;
   if(!editing) {
-    // Compare each skinned ankle to the named bone in each live character.
-    // A shared model can have the same vertex stream on both sides.
-    for(int side=0;side<2;side++) {
-      if(piece->foot[side]<0) continue;
-      auto mat=palette+48*piece->foot[side];
+    // Shared meshes can appear on both fighters. Compare skinned bind joints to live poses.
+    for(int slot=0;slot<20;slot++) {
+      if(!piece->joint[slot]) continue;
+      unsigned joint=piece->joint[slot]-1;
+      const auto& a=anchors[joint];
+      auto mat=palette+48*slot;
       float distances[2]{};
       for(int role=0;role<2;role++) {
         float xyz[3];
-        if(!FootPosition(fighters[role],side,xyz)) return;
+        if(!JointPosition(fighters[role],joint,xyz)) return;
         for(int k=0;k<3;k++) {
           auto row=mat+16*k;
-          float d=LoadScalar(row+12)-xyz[k]+scale*((side?-32.f:32.f)*LoadScalar(row)-12*LoadScalar(row+4)+LoadScalar(row+8));
+          float d=LoadScalar(row+12)-xyz[k]+scale*(a.x*LoadScalar(row)+a.y*LoadScalar(row+4)+a.z*LoadScalar(row+8));
           distances[role]+=d*d;
         }
       }
       int role=FootOwner(distances);
-      if(role<0 || (owner!=-1 && owner!=role)) return;
+      if(role<0) continue;
+      if(owner!=-1 && owner!=role) return;
       owner=role;
     }
   }
@@ -216,10 +245,16 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
       frame=piece->frame[side];
       for(int k=0;k<3;k++) {frame.heel[k]*=scale;frame.toeBase[k]*=scale;}
     }
-    if(!frame.unitsPerMm) return;
   }
+  uint32_t mask=0;
   ufc3_mod::provider.VisitProportions([&](const auto& api) {
-    for(int side=0;side<2;side++) if(piece->foot[side]>=0) {
+    if(piece->body && api.body) {
+      Ufc3BodyPatchV1 body;
+      mask=api.body->patch(epoch,owner,scale,piece->groups,&body);
+      for(int i=0;i<20;i++) if(mask&(1u<<i))
+        if(!draw.AddMatrix(palette,i,body.matrix[i])) ok=false;
+    }
+    for(int side=0;side<2;side++) if(piece->foot[side]>=0 && frames[owner][side].unitsPerMm) {
       auto& frame=frames[owner][side];
       changed[side]=api.patch(epoch,owner,&frame,&patches[side])!=0;
       if(changed[side] && !draw.Add(palette,piece->foot[side],piece->toe[side],frame.toeBase,patches[side]))
@@ -227,8 +262,15 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
     }
   });
   if(!ok || (piece->foot[0]>=0 && piece->foot[1]>=0 && changed[0]!=changed[1])) return;
-  if(changed[0] || changed[1]) draw.Apply(Trace()?CheckRestore:nullptr);
+  if(mask || changed[0] || changed[1]) draw.Apply(Trace()?CheckRestore:nullptr);
   if(!Trace()) return;
+  if(mask && !bodyTraced[owner]) {
+    for(int i=0;i<20;i++) if((mask&(1u<<i)) && draw.Changed(palette+48*i)) {
+      REXLOG_INFO("[body] draw {} {} {} changed",epoch,owner,fighters[owner].id);
+      bodyTraced[owner]=true;
+      break;
+    }
+  }
   for(int side=0;side<2;side++) if(piece->foot[side]>=0) {
     auto& actor=fighters[owner];
     auto mark=[&](unsigned mask,const char* part) {

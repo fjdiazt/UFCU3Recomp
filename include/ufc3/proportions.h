@@ -39,3 +39,17 @@ typedef struct Ufc3ProportionsV1 {
   int32_t (__cdecl *patch)(uint32_t generation,uint32_t role,const Ufc3FootFrameV1*,Ufc3FootPatchV1*);
 } Ufc3ProportionsV1;
 typedef int32_t (__cdecl *Ufc3ProportionsInitV1)(uint32_t,Ufc3ProportionsV1*);
+
+// Optional extension supplied by the same proportions provider.
+typedef int32_t (__cdecl *Ufc3SectionV1)(const char*);
+typedef struct Ufc3BodyPatchV1 { float matrix[20][3][4]; } Ufc3BodyPatchV1;
+typedef struct Ufc3BodyV1 {
+  uint32_t size, version;
+  void (__cdecl *edit)(const Ufc3ShapeUiV1*,uint32_t generation,Ufc3SectionV1);
+  // Zero inherits the parent group, UINT32_MAX excludes the subtree until overridden.
+  // Patch returns a bit per changed palette slot.
+  uint32_t (__cdecl *group)(const char* bone);
+  uint32_t (__cdecl *patch)(uint32_t generation,uint32_t role,float scale,
+                            const uint32_t groups[20],Ufc3BodyPatchV1*);
+} Ufc3BodyV1;
+typedef const Ufc3BodyV1* (__cdecl *Ufc3BodyInitV1)(void);
