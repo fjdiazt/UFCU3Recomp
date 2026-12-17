@@ -2,7 +2,7 @@
 
 [project]
 name = "ufc3"
-sdk_version = "0.10.0"
+sdk_version = "0.10.1"
 game_root = "assets"
 
 [entrypoint]
