@@ -45,6 +45,16 @@ typedef struct Ufc3FightV1 {
   Ufc3StatsV1 corner[2]; // P1 blue, P2 red
 } Ufc3FightV1;
 
+// Optional ufc3_mod_settings_v1 export on Controls plugins, called once before publication.
+// Copy callbacks before returning. Read at bind, write on explicit UI edits only.
+// Suffix [a-z][a-z0-9_]{0,63} is shared across providers. 1 succeeds, 0 fails.
+typedef struct Ufc3SettingsV1 {
+  uint32_t size, version;
+  int32_t (__cdecl *read_u32)(const char* suffix, uint32_t* value);
+  int32_t (__cdecl *write_u32)(const char* suffix, uint32_t value);
+} Ufc3SettingsV1;
+typedef void (__cdecl *Ufc3BindSettingsV1)(const Ufc3SettingsV1*);
+
 typedef struct Ufc3UiV1 {
   int32_t (__cdecl *section)(const char* label);
   void (__cdecl *heading)(const char* left, const char* right);

@@ -5,6 +5,12 @@
 static std::atomic<int>* stops;
 static std::atomic<int>* ai_stops;
 static int bits[2]{};
+#ifdef PROBE_SETTINGS
+extern "C" __declspec(dllexport) void __cdecl ufc3_mod_settings_v1(const Ufc3SettingsV1* settings) {
+  uint32_t v{};
+  if (settings->read_u32("probe_v1",&v)) bits[0]=v;
+}
+#endif
 static void (*observe)(int);
 static int tag;
 extern "C" __declspec(dllexport) void ObserveStop(void (*notify)(int), int id) {

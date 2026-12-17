@@ -88,11 +88,37 @@ void AtomicLoad(std::filesystem::path a) {
   std::filesystem::remove(b);
 }
 
+void SettingsBeforeReady(const std::filesystem::path& ordinary) {
+  static Loader host;
+  static int reads;
+  const auto dir=ordinary.parent_path();
+  auto probe=dir/"settings.dll";
+  const Ufc3SettingsV1 settings{sizeof(Ufc3SettingsV1),1,
+    [](const char* key,uint32_t* value) {
+      assert(!host.Ready() && !host.AiReady() && std::string_view(key)=="probe_v1");
+      ++reads;
+      *value=1;
+      return 1;
+    },
+    [](const char*,uint32_t){ assert(false); return 0; }};
+  std::string error;
+  assert(host.LoadAll({ordinary,probe},error,&settings) && reads==1);
+  assert(host.VisitIndexed([](size_t i,const auto& table){
+    assert(table.block_loss(41,0,0)==int(i==1));
+  }));
+  host.Stop();
+  assert(host.LoadAll({probe},error) && reads==1);
+  host.Stop();
+  assert(!host.LoadAll({probe,dir/"ai.dll",dir/"both.dll"},error,&settings) && reads==1);
+  assert(!host.Ready() && !host.AiReady());
+}
+
 int main(int argc, char** argv) {
   assert(argc == 2);
   ufc3_mod::Loader host;
   std::filesystem::path path(argv[1]);
   ParseRepeated();
+  SettingsBeforeReady(path);
   AtomicLoad(path);
   assert(host.Load({}) && !host.Ready() && !GetModuleHandleW(path.c_str()));
   static int clicks = 0;
