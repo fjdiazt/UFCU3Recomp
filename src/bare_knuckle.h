@@ -297,6 +297,9 @@ extern "C" REX_FUNC(__imp__XamInputGetState) {
   static ufc3_trace::ImportFn fn = ufc3_trace::Resolve("__imp__XamInputGetState");
   static bool held[4] = {};
   uint32_t user = ctx.r3.u32 & 3, state = ctx.r5.u32;
+#if defined(SVR_NATIVE_RENDERER)
+  if (!user && bd::gpu::FootEnabled()) bd::gpu::ObserveEditor(base);
+#endif
   fn(ctx, base);
   if (ctx.r3.u32 != 0 && state && ufc3_bk::g_virtual_pad && ufc3_bk::g_virtual_pad(base, user, state)) {
     ++ufc3_quick::g_automated_inputs;

@@ -10,6 +10,9 @@ void ufc3_direct_title(PPCContext&, uint8_t*);
 #include "mod_fight.h"
 #include "first_run_save.h"
 #include "import_trace.h"
+#if defined(SVR_NATIVE_RENDERER)
+#include "native/ufc_foot_rig.h"
+#endif
 #include "save_guard.h"
 #include "bare_knuckle.h"
 #include "blood.h"
@@ -30,6 +33,12 @@ void ufc3_direct_title(PPCContext&, uint8_t*);
 #include "audio_capture.h"
 #include "dlc_sound_banks.h"
 #include "position_guard.h"
+#if defined(SVR_NATIVE_RENDERER)
+namespace ufc3_quick {
+inline bool Readable(uint8_t*,uint32_t,uint32_t);
+inline uint32_t L32(uint8_t*,uint32_t);
+}
+#endif
 #include "acce_trace.h"
 #include "flare_trace.h"
 #include "skip_trace.h"
@@ -131,5 +140,8 @@ bool Poll(uint8_t* base, double selector, int& result) {
 }
 }  // namespace ufc3_mod
 #include "mod_hooks.h"
+#if defined(SVR_NATIVE_RENDERER)
+#include "native/ufc_foot_hooks.h"
+#endif
 
 REX_DEFINE_APP(ufc3, Ufc3App::Create)

@@ -59,6 +59,9 @@ inline SampleData Decode(uint8_t* base) {
 
 void Sample(uint8_t* base) {
   provider.WithControls([&](auto controls) { fight.Update(Decode(base), controls); });
+#if defined(SVR_NATIVE_RENDERER)
+  if (bd::gpu::FootEnabled()) bd::gpu::ObserveRoster(base, fight.Snapshot().generation);
+#endif
 }
 
 inline bool Live(uint8_t* base, uint32_t m) {

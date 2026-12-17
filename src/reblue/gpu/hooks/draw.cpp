@@ -46,6 +46,8 @@
 #include "ufc_draw_log.h"
 #include "ufc_geometry.h"
 #include "ufc_lid_blend.h"
+#include "ufc_foot_rig.h"
+#include "ufc_foot_draw.h"
 #include "ufc_nr10_probe.h"
 #include "ufc_photo.h"
 #include "ufc_resolve_writeback.h"
@@ -1131,6 +1133,8 @@ u32 D3DDevice_DrawIndexedVertices_hook(u32 device_guest, u32 primitiveType,
   // Blink proof (ufc3_lid_blend): lid vertices and lid-bone slots of one fighter's head meshes, before the
   // vertex buffer is bound.
   bd::gpu::UfcLidBlendBeforeDraw(device_guest, indexCount);
+  bd::gpu::ScopedFootDraw feet;
+  if (bd::gpu::FootEnabled()) bd::gpu::PrepareFootDraw(device_guest, feet);
   struct LidSlotsRestore {
     u32 device;
     ~LidSlotsRestore() { bd::gpu::UfcLidBlendAfterDraw(device); }

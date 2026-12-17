@@ -48,6 +48,7 @@
 
 #include "../mod_pack.h"
 #include "../mod_fight.h"
+#include "ufc_foot_rig.h"
 
 REXCVAR_DEFINE_STRING(ufc3_settings_menu_test, "", "ufc3",
                       "Test only: 'open' opens the in-game settings menu at boot; 'open,key=value,wait,close' "
@@ -312,7 +313,15 @@ class Menu final : public rex::ui::ImGuiDialog {
   void RequestClose() { Close(); }
 
  protected:
+  uint32_t shape_epoch_{};
+  void FinishShape() {
+    if (shape_epoch_) ufc3_mod::provider.VisitProportions([&](const auto& api) {
+      api.edit(nullptr, shape_epoch_);
+    });
+    shape_epoch_ = 0;
+  }
   void OnClose() override {
+    FinishShape();
     g_menu = nullptr;
     ufc3_mod::fight.ClearMenuInput();
     g_open.store(false);
@@ -448,6 +457,28 @@ class Menu final : public rex::ui::ImGuiDialog {
         ImGui::PopID();
       });
       ImGui::PopID();
+    }
+
+    if (ufc3_mod::provider.HasProportions() && show_shapes_) ImGui::SetNextItemOpen(true);
+    if (ufc3_mod::provider.HasProportions() && ImGui::CollapsingHeader("Fighter proportions")) {
+      if (show_shapes_) {
+        ImGui::SetScrollHereY(0);
+        show_shapes_ = false;
+      }
+      static const Ufc3ShapeUiV1 controls{
+        [](const char* label, float* value, float low, float high) -> int32_t {
+          bool changed = ImGui::SliderFloat(label, value, low, high, "%.3f");
+          return int(changed) | (ImGui::IsItemDeactivatedAfterEdit() ? 2 : 0);
+        },
+        [](const char* label) -> int32_t { return ImGui::Button(label); },
+        [](const char* label) { ImGui::TextUnformatted(label); }
+      };
+      shape_epoch_ = bd::gpu::FootEpoch();
+      ImGui::PushID(int(shape_epoch_));
+      ufc3_mod::provider.VisitProportions([&](const auto& api) { api.edit(&controls, shape_epoch_); });
+      ImGui::PopID();
+    } else {
+      FinishShape();
     }
 
     // Footer band (Side).
@@ -609,6 +640,10 @@ class Menu final : public rex::ui::ImGuiDialog {
     test_next_ = now + std::chrono::seconds(2);
     std::string step = test_steps_.front();
     test_steps_.erase(test_steps_.begin());
+    if (step == "proportions") {
+      show_shapes_ = true;
+      return;
+    }
     if (step == "close") {
       REXLOG_INFO("[settings] test: close");
       Close();
@@ -637,6 +672,7 @@ class Menu final : public rex::ui::ImGuiDialog {
   }
 
  private:
+  bool show_shapes_ = false;
   std::vector<std::string> test_steps_;
   std::string focus_key_;
   std::chrono::steady_clock::time_point test_next_{};

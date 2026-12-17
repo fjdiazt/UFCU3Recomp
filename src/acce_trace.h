@@ -190,6 +190,13 @@ extern "C" REX_FUNC(sub_827A4C50) {
 
 extern "C" REX_FUNC(sub_827A49E0) {
   namespace at = ufc3_acce_trace;
+#if defined(SVR_NATIVE_RENDERER)
+  if (bd::gpu::FootEnabled() && ufc3_quick::Readable(base,ctx.r3.u32,48)) {
+    const auto size=ufc3_quick::L32(base,ctx.r3.u32+4);
+    if (size < 0x1000000 && size >= 40 && ufc3_quick::Readable(base,ctx.r3.u32,size+8))
+      bd::gpu::ObserveModel(base, ctx.r3.u32);
+  }
+#endif
   ufc3_blood::ZoneHands(base, ctx.r3.u32);
   if (at::t_in_acce_model && static_cast<uint32_t>(ctx.lr) == at::kLrModelParse && REXCVAR_GET(ufc3_trace_acce) &&
       at::Budget()) {

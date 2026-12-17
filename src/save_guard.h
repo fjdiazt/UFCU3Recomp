@@ -962,6 +962,10 @@ UFC3_SAVE_IMPORT(XamContentCreateEx) {
     RestorePackage(p);
     --S().active_count;
   }
+#if defined(SVR_NATIVE_RENDERER)
+  if (!result && ((flags & 15) == 3 || (flags & 15) == 2) && p.valid() && bd::gpu::FootEnabled())
+    bd::gpu::NoteCafPackage(p.name, (flags & 15) == 2);
+#endif
   if (Tracing() && p.valid()) {
     REXLOG_INFO("[save] XamContentCreateEx(root='{}', file='{}', flags={:X}) -> {:08X} ({})", root,
                 data.file_name(), flags, ctx.r3.u32, rex::path_to_utf8(p.dir));

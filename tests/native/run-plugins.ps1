@@ -10,9 +10,15 @@ if ($env:UFC3_SDK) {
     clang++ -std=c++23 -Isrc -isystem "$env:UFC3_SDK/include" tests/native/settings_file.cpp -o "$d/settings_file.exe"
     & "$d/settings_file.exe"
 }
-foreach ($name in 'mod_api','ai_api','mod_fight') {
+foreach ($name in 'mod_api','ai_api','mod_fight','foot_rig','foot_draw') {
     clang++ -std=c++23 -Iinclude -Isrc "tests/native/$name.cpp" -o "$d/$name.exe"
 }
 & "$d/mod_api.exe" "$d/probe.dll"
 & "$d/ai_api.exe" "$d/poll.dll"
 & "$d/mod_fight.exe"
+& "$d/foot_rig.exe"
+& "$d/foot_draw.exe"
+clang++ -std=c++23 -Iinclude -shared tests/native/foot_probe.cpp -o "$d/foot.dll"
+Copy-Item "$d/foot.dll" "$d/foot2.dll" -Force
+clang++ -std=c++23 -Iinclude -Isrc tests/native/foot_api.cpp -o "$d/foot_api.exe"
+& "$d/foot_api.exe" "$d/foot.dll" "$d/foot2.dll" "$d/probe.dll" "$d/poll.dll"
