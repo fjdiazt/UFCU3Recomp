@@ -1,5 +1,7 @@
 #pragma once
 #include "../include/ufc3/mod_api.h"
+#include "../include/ufc3/proportions.h"
+#include <utility>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -48,6 +50,8 @@ class Loader {
   std::vector<Module> modules_;
   std::vector<Ufc3ControlsV1> controls_;
   Ufc3ModV2 ai_{};
+  Ufc3ProportionsV1 shapes_{};
+  std::atomic<bool> shapes_ready_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
   std::atomic<bool> ready_{false};
@@ -119,6 +123,14 @@ class Loader {
       if (ai && ai_.shutdown) return reject(path, "only one AI provider is allowed");
       if (controls && !InitControls(controls)) return reject(path, "invalid Controls v1 interface");
       if (ai && !InitAi(ai)) return reject(path, "invalid AI v2 interface");
+      if (auto fn=GetProcAddress(handle, "ufc3_mod_proportions_v1")) {
+        if (!controls || shapes_.bind) return reject(path, "one Controls provider may supply proportions");
+        shapes_.size=sizeof(shapes_);
+        if (reinterpret_cast<Ufc3ProportionsInitV1>(fn)(1,&shapes_)!=1 ||
+            shapes_.size!=sizeof(shapes_) || shapes_.version!=1 ||
+            !shapes_.bind || !shapes_.edit || !shapes_.patch)
+          return reject(path, "invalid proportions v1 interface");
+      }
     }
     if (settings) {
       for (const auto& module : modules_) {
@@ -129,10 +141,19 @@ class Loader {
     }
     ai_ready_.store(ai_.shutdown != nullptr);
     ready_.store(!controls_.empty());
+    shapes_ready_.store(shapes_.bind!=nullptr);
     return true;
   }
 
   bool Ready() const { return ready_.load(); }
+  bool HasProportions() const { return shapes_ready_.load(); }
+  template<class F> bool VisitProportions(F fn) {
+    if (!HasProportions()) return false;
+    std::shared_lock lock(lifetime_);
+    if (!HasProportions()) return false;
+    fn(std::as_const(shapes_));
+    return true;
+  }
 
   template<class F> bool Visit(F fn) {
     return VisitIndexed([&](size_t, const auto& table) { fn(table); });
@@ -165,9 +186,11 @@ class Loader {
   }
 
   void Stop() {
+    shapes_ready_.store(false);
     ready_.store(false);
     ai_ready_.store(false);
     std::scoped_lock lock(lifetime_, ai_guard_);
+    shapes_={};
     while (!modules_.empty()) {
       auto module = modules_.back();
       if (module.ai && ai_.shutdown) ai_.shutdown();
