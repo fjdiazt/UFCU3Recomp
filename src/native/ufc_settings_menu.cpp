@@ -25,14 +25,13 @@
 #include <iterator>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include <imgui.h>
-#include <toml++/toml.hpp>
+#include "ufc_settings_file.h"
 
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
@@ -61,148 +60,22 @@ namespace toml_lines {
 
 std::filesystem::path File() { return rex::filesystem::GetExecutableFolder() / "ufc3.toml"; }
 
-// "" = parses; else "line N: description".
-std::string ParseError(const std::string& text) {
-#if TOML_EXCEPTIONS
-  try {
-    (void)toml::parse(text);
-    return {};
-  } catch (const toml::parse_error& e) {
-    return "line " + std::to_string(e.source().begin.line) + ": " + std::string(e.description());
-  }
-#else
-  auto r = toml::parse(text);
-  if (r) return {};
-  return "line " + std::to_string(r.error().source().begin.line) + ": " +
-         std::string(r.error().description());
-#endif
-}
-
-// A TOML basic string: "..." with \ and " escaped (a raw backslash is an invalid escape).
-std::string Quote(const std::string& v) {
-  std::string out = "\"";
-  for (char c : v) {
-    if (c == '\\' || c == '"') out += '\\';
-    out += c;
-  }
-  return out + "\"";
-}
-
-struct Lines {
-  std::vector<std::string> lines;
-  std::string eol = "\r\n";  // the launcher writes CRLF
-  bool had_file = false;
-
-  void Load() {
-    lines.clear();
-    std::ifstream in(File(), std::ios::binary);
-    if (!in) return;
-    had_file = true;
-    std::stringstream ss;
-    ss << in.rdbuf();
-    std::string text = ss.str();
-    if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);
-    if (text.find('\n') != std::string::npos && text.find("\r\n") == std::string::npos) eol = "\n";
-    size_t pos = 0;
-    while (pos < text.size()) {
-      size_t nl = text.find('\n', pos);
-      std::string line = text.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
-      if (!line.empty() && line.back() == '\r') line.pop_back();
-      lines.push_back(std::move(line));
-      if (nl == std::string::npos) break;
-      pos = nl + 1;
-    }
-  }
-
-  // Top-level keys only: the line index of "key = ...", stopping at the first [table] header.
-  int Find(const std::string& key, int* first_table = nullptr) const {
-    if (first_table) *first_table = -1;
-    for (int i = 0; i < int(lines.size()); ++i) {
-      const std::string& l = lines[i];
-      size_t s = l.find_first_not_of(" \t");
-      if (s == std::string::npos || l[s] == '#') continue;
-      if (l[s] == '[') {
-        if (first_table) *first_table = i;
-        return -1;
-      }
-      if (l.compare(s, key.size(), key) != 0) continue;
-      size_t e = l.find_first_not_of(" \t", s + key.size());
-      if (e != std::string::npos && l[e] == '=') return i;
-    }
-    return -1;
-  }
-
-  // The value as text: a "..." string unescaped, anything else with a trailing # comment cut.
-  std::optional<std::string> Get(const std::string& key) const {
-    int i = Find(key);
-    if (i < 0) return std::nullopt;
-    std::string v = lines[i].substr(lines[i].find('=') + 1);
-    v.erase(0, v.find_first_not_of(" \t"));
-    if (!v.empty() && v[0] == '"') {
-      std::string out;
-      for (size_t k = 1; k < v.size(); ++k) {
-        if (v[k] == '\\' && k + 1 < v.size()) {
-          out += v[++k];
-        } else if (v[k] == '"') {
-          break;
-        } else {
-          out += v[k];
-        }
-      }
-      return out;
-    }
-    if (size_t h = v.find('#'); h != std::string::npos) v.erase(h);
-    while (!v.empty() && (v.back() == ' ' || v.back() == '\t')) v.pop_back();
-    return v;
-  }
-
-  void Set(const std::string& key, const std::string& raw) {
-    int table = -1;
-    int i = Find(key, &table);
-    std::string line = key + " = " + raw;
-    if (i >= 0)
-      lines[i] = line;
-    else if (table >= 0)
-      lines.insert(lines.begin() + table, line);
-    else
-      lines.push_back(line);
-  }
-
-  // Writes ufc3.toml.tmp, then replaces ufc3.toml with it. Refuses a result that doesn't parse.
-  bool Save(std::string* error) const {
-    std::string text;
-    if (!had_file) text = "# Undisputed Ultimate Edition settings (the launcher's Settings tab and F4 in game)" + eol;
-    for (const auto& l : lines) text += l + eol;
-    if (std::string e = ParseError(text); !e.empty()) {
-      *error = "not saved, the result would not parse (" + e + ")";
-      return false;
-    }
-    std::filesystem::path tmp = File();
-    tmp += ".tmp";
-    {
-      std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-      if (!out) {
-        *error = "could not write " + rex::path_to_utf8(tmp);
-        return false;
-      }
-      out << text;
-      if (!out.flush()) {
-        *error = "could not write " + rex::path_to_utf8(tmp);
-        return false;
-      }
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, File(), ec);  // replaces (MoveFileEx REPLACE_EXISTING)
-    if (ec) {
-      std::filesystem::remove(tmp, ec);
-      *error = "could not replace ufc3.toml (open in another program?)";
-      return false;
-    }
-    return true;
-  }
-};
-
 }  // namespace toml_lines
+
+const Ufc3SettingsV1& PluginSettings() {
+  static const Ufc3SettingsV1 settings{
+    sizeof(Ufc3SettingsV1), 1,
+    [](const char* key, uint32_t* value) -> int32_t {
+      try { return ReadPreference(toml_lines::File(), key, value); }
+      catch (...) { if (value) *value = 0; return 0; }
+    },
+    [](const char* key, uint32_t value) -> int32_t {
+      try { return WritePreference(toml_lines::File(), key, value); }
+      catch (...) { return 0; }
+    }
+  };
+  return settings;
+}
 
 // ----------------------------------------------------------------------------------------- rows
 enum class When { kNow, kNextStart };
@@ -432,7 +305,7 @@ class Menu final : public rex::ui::ImGuiDialog {
  public:
   explicit Menu(rex::ui::ImGuiDrawer* d) : ImGuiDialog(d) {
     // Next-start rows show what the file holds (the launcher may have changed it since boot).
-    file_.Load();
+    file_.Load(toml_lines::File());
     g_open.store(true);
     REXLOG_INFO("[settings] menu opened");
   }
@@ -626,10 +499,14 @@ class Menu final : public rex::ui::ImGuiDialog {
   void Apply(const Row& r, const std::string& value) {
     if (r.when == When::kNow) rex::cvar::SetFlagByName(r.key, value);
     toml_lines::Lines t;
-    t.Load();  // re-read: the launcher may have written it while the game ran
+    const auto path = toml_lines::File();
+    if (!t.Load(path)) {  // The launcher may have written it while the game ran.
+      status_ = "Could not read ufc3.toml. Changes not saved.";
+      return;
+    }
     t.Set(r.key, r.string_value ? toml_lines::Quote(value) : value);
     std::string err;
-    if (t.Save(&err)) {
+    if (t.Save(path, &err)) {
       file_ = t;
       status_ = std::string(r.label) + ": saved" + (r.when == When::kNow ? "." : ", applies when you start the game again.");
       REXLOG_INFO("[settings] {} = {} ({}), ufc3.toml updated", r.key, value,

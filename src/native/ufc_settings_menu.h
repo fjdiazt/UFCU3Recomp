@@ -8,6 +8,7 @@
 // with unescaped Windows paths (FINDINGS-settings-ignored.md). The emulated renderer keeps the SDK menu.
 #pragma once
 
+struct Ufc3SettingsV1;
 struct ImFont;
 struct ImFontAtlas;
 namespace rex::ui {
@@ -15,6 +16,8 @@ class Window;
 }
 
 namespace ufc3_settings_menu {
+
+const Ufc3SettingsV1& PluginSettings();
 
 // Native only. Call from Ufc3App::OnPostSetup (after the SDK set its F4 bind and pad hook): takes
 // over the F4 key, the Back + Start pad combo and the input gate while the menu is open.

@@ -327,7 +327,8 @@ class Ufc3App : public rex::ReXApp {
     std::string error = plugins ? "native renderer required" : "malformed --ufc3_mod_plugin argument";
     if (!plugins || !plugins->empty()) {
 #if defined(UFC3_NATIVE_HOOKS)
-      if (plugins && g_ufc3_native && ufc3_mod::provider.LoadAll(*plugins, error)) {
+      if (plugins && g_ufc3_native &&
+          ufc3_mod::provider.LoadAll(*plugins, error, &ufc3_settings_menu::PluginSettings())) {
         for (size_t i = 0; i < plugins->size(); ++i) {
           auto path = (*plugins)[i].u8string();
           REXLOG_INFO("[plugin] loaded {}: {}", i + 1, std::string(path.begin(), path.end()));

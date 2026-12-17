@@ -81,7 +81,7 @@ class Loader {
     return LoadAll(path.empty() ? Paths{} : Paths{path}, error);
   }
 
-  bool LoadAll(const Paths& paths, std::string& error) {
+  bool LoadAll(const Paths& paths, std::string& error, const Ufc3SettingsV1* settings = nullptr) {
     error.clear();
     if (!modules_.empty()) {
       error = "plugins already loaded";
@@ -119,6 +119,13 @@ class Loader {
       if (ai && ai_.shutdown) return reject(path, "only one AI provider is allowed");
       if (controls && !InitControls(controls)) return reject(path, "invalid Controls v1 interface");
       if (ai && !InitAi(ai)) return reject(path, "invalid AI v2 interface");
+    }
+    if (settings) {
+      for (const auto& module : modules_) {
+        if (!module.controls) continue;
+        auto bind = GetProcAddress(module.handle, "ufc3_mod_settings_v1");
+        if (bind) reinterpret_cast<Ufc3BindSettingsV1>(bind)(settings);
+      }
     }
     ai_ready_.store(ai_.shutdown != nullptr);
     ready_.store(!controls_.empty());

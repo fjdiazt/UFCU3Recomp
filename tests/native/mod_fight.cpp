@@ -214,9 +214,9 @@ int main() {
   assert(first.generation!=state.Snapshot().generation);
   auto reject=[&](SampleData sample) {
     state.Begin(); state.Update(sample); sample.clock++; state.Update(sample);
-    assert(!state.Snapshot().live);
+    assert(!state.Snapshot().live && !state.Eligible(77,60,2));
   };
-  for(int mode : {-1,0,4,5,10}) { auto bad=input; bad.mode=mode; reject(bad); }
+  for(int mode : {-1,0,4,5,10,17}) { auto bad=input; bad.mode=mode; reject(bad); }
   for(int phase : {0,201,10000}) { auto bad=input; bad.phase=phase; reject(bad); }
   auto bad=input; bad.stats[0].cap=NAN; reject(bad);
   bad=input; bad.stats[1].current[1]=91; reject(bad);
