@@ -1067,10 +1067,13 @@ extern "C" REX_FUNC(sub_82B6F6C0) {
   ufc3_rules::YellowCardFrame(base);
 }
 
+namespace ufc3_direct { void TraceStat(uint8_t* base, const PPCContext& ctx); }
+
 // Judge stat event: counted for the yellow-card staller rule, then the stock function.
 extern "C" REX_FUNC(sub_82B6EDB8) {
   using namespace ufc3_rules;
   ufc3_sliders::SkipCount(0x82B6EDB8);
+  ufc3_direct::TraceStat(base, ctx);
   if (YellowCardOn(base) && ctx.r4.u32 < 2 && ctx.r5.u32 < 16 && ctx.r3.u32 >= 0x10000 &&
       L32(base, ctx.r3.u32 + 288) != 0) {
     std::lock_guard<std::mutex> lk(g_yc_mu);

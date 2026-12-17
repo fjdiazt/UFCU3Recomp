@@ -45,6 +45,11 @@
 
 #pragma once
 
+namespace ufc3_direct {
+bool Recording();
+std::string MoveClock(uint8_t* base);
+}
+
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -315,10 +320,10 @@ extern "C" REX_FUNC(sub_8223C920) {
   if (nk != key) ctx.r4.u64 = nk;
   __imp__sub_8223C920(ctx, base);
   if (on)
-    REXLOG_INFO("[movetrace] load t={:.1f} lib {:08X} libowner {} key {:06X} clip {}{} var {:02d}{} slot {} lr {:08X}",
+    REXLOG_INFO("[movetrace] load t={:.1f} lib {:08X} libowner {} key {:06X} clip {}{} var {:02d}{} slot {} lr {:08X}{}",
                 mt::Ms(), lib, fid, key & 0xFFFFFF, mt::ClipId(key),
                 nk != key ? std::string(" SWAPPED->") + mt::ClipId(nk) : std::string(), var,
-                char('A' + (side & 1)), int32_t(ctx.r3.u32), lr);
+                char('A' + (side & 1)), int32_t(ctx.r3.u32), lr, ufc3_direct::MoveClock(base));
 }
 
 extern "C" REX_FUNC(sub_8223CB30) {
@@ -337,10 +342,10 @@ extern "C" REX_FUNC(sub_8223CB30) {
   }
   if (nk != key) ctx.r4.u64 = nk;
   __imp__sub_8223CB30(ctx, base);
-  if (mt::On() && seen < 3)
-    REXLOG_INFO("[movetrace] byk  t={:.1f} lib {:08X} libowner {} key {:06X} clip {}{} -> {:08X} lr {:08X}", mt::Ms(), lib,
+  if (mt::On() && (seen < 3 || ufc3_direct::Recording()))
+    REXLOG_INFO("[movetrace] byk  t={:.1f} lib {:08X} libowner {} key {:06X} clip {}{} -> {:08X} lr {:08X}{}", mt::Ms(), lib,
                 fid, key & 0xFFFFFF, mt::ClipId(key), nk != key ? std::string(" SWAPPED->") + mt::ClipId(nk) : "",
-                ctx.r3.u32, lr);
+                ctx.r3.u32, lr, ufc3_direct::MoveClock(base));
 }
 
 extern "C" REX_FUNC(sub_8223CC48) {
@@ -359,10 +364,10 @@ extern "C" REX_FUNC(sub_8223CC48) {
   }
   if (nk != key) ctx.r4.u64 = nk;
   __imp__sub_8223CC48(ctx, base);
-  if (mt::On() && seen < 3)
-    REXLOG_INFO("[movetrace] vars t={:.1f} lib {:08X} libowner {} key {:06X} clip {}{} r5 {:08X} -> {:08X} lr {:08X}",
+  if (mt::On() && (seen < 3 || ufc3_direct::Recording()))
+    REXLOG_INFO("[movetrace] vars t={:.1f} lib {:08X} libowner {} key {:06X} clip {}{} r5 {:08X} -> {:08X} lr {:08X}{}",
                 mt::Ms(), lib, fid, key & 0xFFFFFF, mt::ClipId(key),
-                nk != key ? std::string(" SWAPPED->") + mt::ClipId(nk) : "", r5, ctx.r3.u32, lr);
+                nk != key ? std::string(" SWAPPED->") + mt::ClipId(nk) : "", r5, ctx.r3.u32, lr, ufc3_direct::MoveClock(base));
 }
 
 extern "C" REX_FUNC(sub_82B9F008) {
@@ -375,7 +380,7 @@ extern "C" REX_FUNC(sub_82B9F008) {
   if (mt::Ptr(d5) && mt::L32(base, d5) == 0xFFFFFFFFu && mt::L32(base, d5 + 4) == 2) return;
   {
     std::lock_guard<std::mutex> lk(mt::g.mu);
-    if (mt::g.start_lines++ > 1500) return;
+    if (!ufc3_direct::Recording() && mt::g.start_lines++ > 1500) return;
   }
   auto desc = [&](uint32_t d) {
     if (!mt::Ptr(d)) return std::string("-");
@@ -383,8 +388,8 @@ extern "C" REX_FUNC(sub_82B9F008) {
     std::snprintf(b, sizeof b, "{%08X,%u}", mt::L32(base, d), mt::L32(base, d + 4));
     return std::string(b);
   };
-  REXLOG_INFO("[movetrace] start t={:.1f} fighter {} player {:08X} r4 {} d5 {:08X}{} r6 {:08X}{} r7 {:08X} -> {} lr {:08X}",
-              mt::Ms(), mt::FidOf(base, p), p, int32_t(r4), d5, desc(d5), r6, desc(r6), r7, int32_t(ctx.r3.u32), lr);
+  REXLOG_INFO("[movetrace] start t={:.1f} fighter {} player {:08X} r4 {} d5 {:08X}{} r6 {:08X}{} r7 {:08X} -> {} lr {:08X}{}",
+              mt::Ms(), mt::FidOf(base, p), p, int32_t(r4), d5, desc(d5), r6, desc(r6), r7, int32_t(ctx.r3.u32), lr, ufc3_direct::MoveClock(base));
 }
 
 // Per-fighter swap at the two descriptor resolvers every player-side motion path calls (sub_82B9CD70, sub_82B9F008, ...):
@@ -513,11 +518,10 @@ extern "C" REX_FUNC(sub_82B9CB50) {
   static std::map<std::pair<uint32_t, uint32_t>, uint32_t> last;
   static int lines = 0;
   auto& l = last[{p, lr}];
-  if (l == key || lines > 6000) return;
+  if (l == key || (!ufc3_direct::Recording() && lines++ > 6000)) return;
   l = key;
-  ++lines;
-  REXLOG_INFO("[movetrace] key t={:.1f} fighter {} kind {} value {:08X} -> key {:08X} clip {} lr {:08X}", mt::Ms(), fid, kind,
-              mt::L32(base, d), key, key == 0xFFFFFFFFu ? std::string("-") : mt::ClipId(key & 0xFFFFFFu), lr);
+  REXLOG_INFO("[movetrace] key t={:.1f} fighter {} kind {} value {:08X} -> key {:08X} clip {} lr {:08X}{}", mt::Ms(), fid, kind,
+              mt::L32(base, d), key, key == 0xFFFFFFFFu ? std::string("-") : mt::ClipId(key & 0xFFFFFFu), lr, ufc3_direct::MoveClock(base));
 }
 
 extern "C" REX_FUNC(sub_82C02B58) {
@@ -532,7 +536,7 @@ extern "C" REX_FUNC(sub_82C02B58) {
   auto& last = mt::g.obj_clip[obj];
   if (clip == last) return;
   last = clip;
-  if (mt::g.clip_lines++ > 6000 || !mt::Readable(clip - 8, 8)) return;
+  if ((!ufc3_direct::Recording() && mt::g.clip_lines++ > 6000) || !mt::Readable(clip - 8, 8)) return;
   const uint32_t owner = mt::L32(base, obj);
   int fid = -1;
   for (uint32_t c : mt::Characters(base))
@@ -544,8 +548,8 @@ extern "C" REX_FUNC(sub_82C02B58) {
     mt::g.clip_crc[clip] = crc;
   }
   REXLOG_INFO("[movetrace] clip t={:.1f} obj {:08X} owner {:08X} fighter {} ptr {:08X} magic {:08X} size {} crc {:08X} "
-              "frame {:.2f} +76 {:08X}",
-              mt::Ms(), obj, owner, fid, clip, magic, size, crc, mt::LF(base, st + 48), mt::L32(base, st + 76));
+              "frame {:.2f} +76 {:08X}{}",
+              mt::Ms(), obj, owner, fid, clip, magic, size, crc, mt::LF(base, st + 48), mt::L32(base, st + 76), ufc3_direct::MoveClock(base));
 }
 
 extern "C" REX_FUNC(sub_82D8A398) {
@@ -558,9 +562,11 @@ extern "C" REX_FUNC(sub_82D8A398) {
     return;
   }
   std::string frames;
+  bool trace;
   {
     std::lock_guard<std::mutex> lk(mt::g.mu);
-    if (mt::g.hit_lines++ < 1500) {
+    trace = ufc3_direct::Recording() || mt::g.hit_lines++ < 1500;
+    if (trace) {
       for (auto& [obj, clip] : mt::g.obj_clip) {
         if (!mt::Readable(obj, 20)) continue;
         const uint32_t st = mt::L32(base, obj + 16);
@@ -574,8 +580,8 @@ extern "C" REX_FUNC(sub_82D8A398) {
     }
   }
   __imp__sub_82D8A398(ctx, base);
-  if (mt::g.hit_lines <= 1500)
+  if (trace)
     REXLOG_INFO("[movetrace] hit t={:.1f} striker {:08X} fighter {} r4 {:08X} r5 {:08X} r6 {:08X} r7 {:08X} r8 {:08X} "
-                "r9 {:08X} f1 {:.3f} -> {} lr {:08X}{}",
-                mt::Ms(), f, mt::FidOf(base, f), r4, r5, r6, r7, r8, r9, f1, int32_t(ctx.r3.u32), lr, frames);
+                "r9 {:08X} f1 {:.3f} -> {} lr {:08X}{}{}",
+                mt::Ms(), f, mt::FidOf(base, f), r4, r5, r6, r7, r8, r9, f1, int32_t(ctx.r3.u32), lr, frames, ufc3_direct::MoveClock(base));
 }

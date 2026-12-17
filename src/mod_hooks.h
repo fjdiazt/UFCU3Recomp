@@ -182,7 +182,16 @@ bool ufc3_mod_hide_submission_hud() {
 // Resolve a pending success (1) as the stock defense (2) before the game commits the move.
 REX_EXTERN(__imp__sub_82DD2D48);
 extern "C" REX_FUNC(sub_82DD2D48) {
-  if (ctx.r4.u32 == 1 && ufc3_mod::DefendTransition(base,ctx.r3.u32)) ctx.r4.u64 = 2;
+  const auto proposed = ctx.r4.u32;
+  if (proposed == 1 && ufc3_mod::DefendTransition(base,ctx.r3.u32)) ctx.r4.u64 = 2;
+  if (auto m = ufc3_direct::TraceMatch(base); m && ufc3_mod::Range(base, ctx.r3.u32, 4)) {
+    auto attacker = ufc3_mod::L32(base,ctx.r3.u32);
+    for (int corner : {0,1}) {
+      if (attacker && attacker == ufc3_direct::LiveCharacter(base,m,corner))
+        REXLOG_INFO("[fight-transition] {} {} p{} {} {}", ufc3_mod::L32(base,m+732)+1,
+                    ufc3_rules::LF(base,m+15832), 2-corner, proposed, ctx.r4.u32);
+    }
+  }
   __imp__sub_82DD2D48(ctx,base);
 }
 

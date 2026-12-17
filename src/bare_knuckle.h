@@ -206,7 +206,10 @@ extern "C" REX_FUNC(sub_82763A48) {
 void ufc3_titles_OnMatchTick(uint8_t* base);
 void ufc3_cutlook_OnMatchTick(PPCContext& ctx, uint8_t* base);  // cut_look.h: last fight's cuts gone before the bell
 void ufc3_legend_OnMatchTick(uint8_t* base);  // legend_fights.h: the legend fight's result card
-namespace ufc3_direct { void Observe(uint8_t* base); }
+namespace ufc3_direct {
+void Observe(uint8_t* base);
+void TraceController(uint8_t* base, unsigned user, uint32_t state, uint32_t status);
+}
 namespace ufc3_quick { inline std::atomic<unsigned> g_automated_inputs{0}; }
 extern "C" REX_FUNC(sub_82CF1A18) {
   ufc3_bk::g_match_tick.store(GetTickCount64(), std::memory_order_relaxed);
@@ -301,6 +304,7 @@ extern "C" REX_FUNC(__imp__XamInputGetState) {
   if (!user && bd::gpu::FootEnabled()) bd::gpu::ObserveEditor(base);
 #endif
   fn(ctx, base);
+  ufc3_direct::TraceController(base, user, state, ctx.r3.u32);
   if (ctx.r3.u32 != 0 && state && ufc3_bk::g_virtual_pad && ufc3_bk::g_virtual_pad(base, user, state)) {
     ++ufc3_quick::g_automated_inputs;
     ctx.r3.u64 = 0;

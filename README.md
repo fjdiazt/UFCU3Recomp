@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- Offline direct recordings now include controller polls, per-update fighter input, transition results and scoring events. Animation events share the fight clock.
+
 - Offline Practice now applies saved fighter proportions to both fighters. Exhibition-only cheats stay inactive in Practice.
 
 - F4 Fighter proportions **−** and **+** buttons now adjust values by 0.01 per click.
@@ -43,7 +45,7 @@ A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompi
 
 ## Direct launch
 
-To record both fighters, add `--ufc3_pad_trace=true --log_level=info` and a fresh `--log_file` path to a direct launch. Logging defaults to off. No AI plugin is required. After the bell, each `[director-pad]` line identifies the side, CPU or human owner, fight tick, position, hexadecimal button mask, left and right stick X/Y percentages and two flick flags. The game records changes and a two-second heartbeat during active play. Inputs between samples can be missed. Optional `--ufc3_move_trace=true` adds animation events for comparison.
+To record both fighters, use `--ufc3_pad_trace=true --ufc3_move_trace=true --log_level=info` with a fresh `--log_file` path. Tracing defaults to off. No AI plugin is required. During active play after the bell, `[fight-pad]` records the XInput packet, buttons, triggers and both sticks. P0 means no fighter assignment. `[director-pad]` records resolved controls, position and held-down slot for each fighter every match update. `[fight-gap]` and `[fight-pad-missing]` indicate missing samples. `[fight-stat]` records scoring events before adjustments. `[fight-transition]` gives the proposed and actual resolver inputs. Use paired positions to check the outcome. The active recording includes round and tick on motion events and lifts diagnostic line limits. Logs can grow quickly. Inputs between game polls cannot be recovered.
 
 After initial profile setup, run one command from the game folder. The first starts Exhibition. The second starts Practice with the same fighters in the gym. Neither requires a plugin.
 
