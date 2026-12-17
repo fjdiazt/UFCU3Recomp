@@ -86,17 +86,46 @@ extern "C" REX_FUNC(sub_82BAE458) {
 namespace ufc3_mod {
 namespace aa = ufc3_ai_act;
 
-static Ufc3FrameV1 SampleAi(uint8_t* base) {
+static RoundClock clockState;
+static std::mutex clockLock;
+static Ufc3FrameV1 lastLive;
+
+static Ufc3FrameV1 SampleAi(uint8_t* base, bool publish = false) {
   using namespace ufc3_rules;
   Ufc3FrameV1 f{};
   auto m = bound.load();
   if (!m) return f;
   f.generation = generation;
-  if (aa::R32(base, 0x83574A08) != m || !ufc3_quick::Readable(base, m, 15836) ||
-      L32(base, m + 15632) != UINT32_MAX || L32(base, m + 732)) return f;
+  if (aa::R32(base, 0x83574A08) != m || !ufc3_quick::Readable(base, m, 15836)) return f;
+  auto phase = int32_t(L32(base,m+15632));
+  auto round = L32(base,m+732)+1;
+  std::scoped_lock lock(clockLock);
+  bool extended = publish ? provider.Round(0,0) : clockState.match == generation;
+  if (!extended && (phase != -1 || round != 1)) return f;
   auto tick = LF(base, m + 15832);
   if (!std::isfinite(tick) || tick < 0 || tick > 10000000) return f;
   f.tick = uint64_t(tick);
+  if (extended) {
+    const uint32_t state = ufc3_quick::EndPhase(phase) && L32(base,m+ufc3_titles::kEndType)
+        ? UFC3_ROUND_FINISHED : phase != -1 ? UFC3_ROUND_BREAK :
+          L32(base,m+712) ? UFC3_ROUND_PAUSED : UFC3_ROUND_LIVE;
+    if (!publish && (round != clockState.round || state != clockState.state)) return f;
+    auto next = clockState;
+    auto active = next.update(generation,round,f.tick,state);
+    if (!active) return f;
+    f.tick = *active;
+    if (publish) {
+      clockState = next;
+      provider.Round(round,state);
+    }
+    if (state == UFC3_ROUND_FINISHED || state == UFC3_ROUND_BREAK) {
+      if (lastLive.generation != generation) return f;
+      f = lastLive;
+      f.tick = *active;
+      f.phase = state == UFC3_ROUND_BREAK ? UFC3_PAUSED : UFC3_ENDED;
+      return f;
+    }
+  }
   for (int i : {0, 1}) {
     int c = 1 - i;
     auto ch = ufc3_direct::LiveCharacter(base, m, c);
@@ -106,6 +135,7 @@ static Ufc3FrameV1 SampleAi(uint8_t* base) {
     if (YcGroundSide(base, ch) != -1) f.linked = 1;
   }
   f.phase = L32(base, m + 712) ? UFC3_PAUSED : UFC3_LIVE;
+  if (extended && publish) lastLive = f;
   return f;
 }
 
@@ -121,19 +151,20 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
   };
   const auto frame = SampleAi(base);
   const int id = aa::FidOfAi(base, ai);
-  Ufc3CpuInputV1 input{};
-  if (!Input(frame, corner, id, input, refresh) && !Neutral(frame, corner, id, refresh)) return;
-  const auto x = StickX(input, input.leftX ? ufc3_rules::LF(base, brain + 11964) : 0.f);
-  if (!x) return;
-  REX_STORE_U32(buttons, input.buttons);
-  std::memset(base + axes, 0, 72);
-  if (*x) REX_STORE_U16(axes + 48, uint16_t(*x));
+  auto write = [&](uint32_t mask, int16_t x, int16_t y) {
+    REX_STORE_U32(buttons, mask);
+    std::memset(base + axes, 0, 72);
+    if (x) REX_STORE_U16(axes + 48, uint16_t(x));
+    if (y) REX_STORE_U16(axes + 50, uint16_t(y));
+  };
+  if (!ApplyInput(frame,corner,id,ufc3_rules::LF(base,brain+11964),write,refresh) &&
+      Neutral(frame,corner,id,refresh)) write(0,0,0);
 }
 
 void Frame(uint8_t* base) {
   if (!Enabled() || !bound) return;
   provider.VisitAi([&](const auto& api) {
-    auto f = SampleAi(base);
+    auto f = SampleAi(base,true);
     if (f.phase == UFC3_ENDED) bound = 0;
     api.on_frame(&f);
     return true;

@@ -3,7 +3,39 @@
 #include <cmath>
 
 using namespace ufc3_mod;
+static void test_round_clock() {
+  RoundClock clock{};
+  assert(clock.update(7,1,200,UFC3_ROUND_LIVE) == 200);
+  assert(clock.update(7,1,201,UFC3_ROUND_BREAK) == 200);
+  assert(clock.update(7,2,0,UFC3_ROUND_LIVE) == 200);
+  assert(clock.update(7,2,1,UFC3_ROUND_LIVE) == 201);
+  assert(clock.update(7,2,2,UFC3_ROUND_PAUSED) == 201);
+  assert(!clock.update(7,2,0,UFC3_ROUND_LIVE));
+  assert(!clock.update(7,4,0,UFC3_ROUND_LIVE));
+}
+
+static void test_applied(HMODULE ref, Ufc3FrameV1 frame) {
+  auto count = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "Applied"));
+  Ufc3CpuInputV2 out{};
+  auto write = [&](uint32_t b,int16_t x,int16_t y) {
+    if (count) assert(count() == 0);
+    out = {b,x,y};
+  };
+  auto lost = frame;
+  lost.fighters[1].cpu = 0;
+  assert(!ApplyInput(frame,0,301,1.f,write,[&]{return lost;}));
+  assert(!ApplyInput(frame,1,303,0.f,write,[&]{return frame;}));
+  if (count) assert(count() == 0);
+  assert(ApplyInput(frame,1,303,1.f,write,[&]{return frame;}));
+  if (count) {
+    assert(count() == 1 && out.leftX == -12000 && out.leftY == 30000 && out.buttons == 2048);
+    auto save = [&](uint32_t b,int16_t x,int16_t y){out = {b,x,y};};
+    assert(ApplyInput(frame,0,301,1.f,save,[&]{return frame;}));
+    assert(count()==2 && !out.buttons && !out.leftX && !out.leftY);
+  } else assert(out.leftX == -32767 && !out.leftY);
+}
 int wmain(int argc, wchar_t** argv) {
+  test_round_clock();
   assert(GeneratorInput(0x82BC130C, 1000, 1080, 1112));
   assert(!GeneratorInput(0x82BC12EC, 1000, 1080, 1112));
   assert(!GeneratorInput(0x82BC130C, 1000, 1084, 1112));
@@ -41,6 +73,7 @@ int wmain(int argc, wchar_t** argv) {
   bad.on_poll = nullptr;
   assert(!Valid(bad));
   Ufc3FrameV1 frame{7, 10, UFC3_LIVE, 0, {{303, 0, 1}, {301, 1, 1}}};
+  test_applied(ref,frame);
   int result = 17;
   auto poll = [&](int corner, int id, double selector, Ufc3FrameV1 after) {
     return Dispatch(frame, corner, id, 0, selector, result, [&] { return after; });

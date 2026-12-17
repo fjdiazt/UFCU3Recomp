@@ -53,6 +53,9 @@ class Loader {
   struct Shapes : Ufc3ProportionsV1 { const Ufc3BodyV1* body; } shapes_{};
   std::atomic<bool> shapes_ready_{};
   Ufc3InputV1 input_{};
+  Ufc3InputV2 axes_{};
+  Ufc3AppliedV2 applied_{};
+  Ufc3RoundV1 round_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
   std::atomic<bool> ready_{false};
@@ -140,7 +143,12 @@ class Loader {
           shapes_.body=body;
         }
       }
-      if (ai) input_ = reinterpret_cast<Ufc3InputV1>(GetProcAddress(handle, "ufc3_mod_input_v1"));
+      if (ai) {
+        input_ = reinterpret_cast<Ufc3InputV1>(GetProcAddress(handle, "ufc3_mod_input_v1"));
+        axes_ = reinterpret_cast<Ufc3InputV2>(GetProcAddress(handle, "ufc3_mod_input_v2"));
+        applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
+        round_ = reinterpret_cast<Ufc3RoundV1>(GetProcAddress(handle, "ufc3_mod_round_v1"));
+      }
     }
     if (settings) {
       for (const auto& module : modules_) {
@@ -190,6 +198,20 @@ class Loader {
     return input_ ? input_(&frame, side, &input) : 0;
   }
 
+  int32_t Propose(const Ufc3FrameV1& frame, int side, Ufc3CpuInputV2& out) {
+    if (axes_) return axes_(&frame,side,&out);
+    Ufc3CpuInputV1 legacy{};
+    auto result = ReadInput(frame,side,legacy);
+    out = {legacy.buttons,legacy.leftX,0};
+    return result;
+  }
+  void Applied(const Ufc3FrameV1& frame, int side, const Ufc3CpuInputV2& out) {
+    if (axes_ && applied_) applied_(&frame,side,&out);
+  }
+  bool Round(uint32_t n, uint32_t phase) {
+    return round_ && round_(n,phase) == 1;
+  }
+
   // AI callbacks are serialized and cannot wait behind Settings or file I/O.
   template<class F> bool VisitAi(F fn) {
     std::unique_lock lock(ai_guard_, std::try_to_lock);
@@ -218,6 +240,32 @@ class Loader {
     }
     ai_ = {};
     input_ = nullptr;
+    axes_ = nullptr;
+    applied_ = nullptr;
+    round_ = nullptr;
+  }
+};
+
+struct RoundClock {
+  uint64_t match{}, raw{}, active{};
+  uint32_t round{}, state{};
+
+  std::optional<uint64_t> update(uint64_t id, uint32_t n, uint64_t t, uint32_t phase) {
+    if (!id || !n) return {};
+    if (id != match) {
+      if (n != 1) return {};
+      *this = {id,t,t,n,phase};
+      return active;
+    }
+    if (n < round || n > round+1 || state == UFC3_ROUND_FINISHED) return {};
+    if (n == round && phase == UFC3_ROUND_LIVE && state != UFC3_ROUND_BREAK) {
+      if (t < raw) return {};
+      if (state == UFC3_ROUND_LIVE) active += t-raw;
+    }
+    raw = t;
+    round = n;
+    state = phase;
+    return active;
   }
 };
 
@@ -240,9 +288,9 @@ inline bool Eligible(const Ufc3FrameV1& frame, int corner, int id) {
          frame.fighters[corner].id > 0 && frame.fighters[corner].id != id;
 }
 
-template<class Call, class Refresh>
+template<class Call, class Refresh, class Commit = std::nullptr_t>
 bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh refresh,
-             bool poll = false) {
+             bool poll = false, Commit commit = nullptr) {
   if (!Eligible(frame, corner, id)) return false;
   return provider.VisitAi([&](const auto& api) {
     if (call(api, Side(corner)) != 1) return false;
@@ -254,6 +302,7 @@ bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh re
       if (a.id != b.id || a.cpu != b.cpu || a.position != b.position) return false;
     }
     if (poll) api.commit_poll();
+    if constexpr (!std::is_same_v<Commit,std::nullptr_t>) commit();
     return true;
   });
 }
@@ -262,6 +311,21 @@ inline std::optional<int16_t> StickX(Ufc3CpuInputV1 input, float facing) {
   if (!input.leftX) return 0;
   if (input.leftX == INT16_MIN || (facing != 1.f && facing != -1.f)) return std::nullopt;
   return int16_t(input.leftX * int(facing));
+}
+
+template<class Write, class Refresh>
+bool ApplyInput(const Ufc3FrameV1& frame, int corner, int id, float facing, Write write, Refresh refresh) {
+  Ufc3CpuInputV2 proposed{};
+  std::optional<int16_t> x;
+  auto read = [&](const auto&, int side) {
+    if (provider.Propose(frame,side,proposed) != 1 || proposed.leftY == INT16_MIN) return 0;
+    x = StickX({proposed.buttons,proposed.leftX},facing);
+    return x ? 1 : 0;
+  };
+  return Checked(frame,corner,id,read,refresh,false,[&] {
+    write(proposed.buttons,*x,proposed.leftY);
+    provider.Applied(frame,Side(corner),proposed);
+  });
 }
 
 template<class Refresh>

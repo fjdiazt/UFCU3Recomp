@@ -4,6 +4,7 @@ $d = (New-Item -ItemType Directory -Force out/test/plugins).FullName
 clang++ -std=c++23 -Iinclude -shared tests/native/probe.cpp -o "$d/probe.dll"
 clang++ -std=c++23 -Iinclude -shared -DPROBE_AI tests/native/probe.cpp -o "$d/ai.dll"
 clang++ -std=c++23 -Iinclude -shared -DPROBE_BOTH tests/native/probe.cpp -o "$d/both.dll"
+clang++ -std=c++23 -Iinclude -shared -DPROBE_V2 tests/native/ai_probe.cpp -o "$d/axes.dll"
 clang++ -std=c++23 -Iinclude -shared tests/native/ai_probe.cpp -o "$d/poll.dll"
 clang++ -std=c++23 -Iinclude -shared -DPROBE_SETTINGS tests/native/probe.cpp -o "$d/settings.dll"
 if ($env:UFC3_SDK) {
@@ -15,6 +16,7 @@ foreach ($name in 'mod_api','ai_api','mod_fight','foot_rig','foot_draw') {
 }
 & "$d/mod_api.exe" "$d/probe.dll"
 & "$d/ai_api.exe" "$d/poll.dll"
+& "$d/ai_api.exe" "$d/axes.dll"
 & "$d/mod_fight.exe"
 & "$d/foot_rig.exe"
 & "$d/foot_draw.exe"

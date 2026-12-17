@@ -41,6 +41,18 @@ typedef struct Ufc3CpuInputV1 {
 } Ufc3CpuInputV1;
 typedef int32_t (__cdecl *Ufc3InputV1)(const Ufc3FrameV1*, uint32_t side, Ufc3CpuInputV1* input);
 
+// Optional AI exports. X is fighter-relative, Y is screen-relative.
+// input_applied_v2 is synchronous and only follows a successful v2 write.
+typedef struct Ufc3CpuInputV2 {
+  uint32_t buttons;
+  int16_t leftX, leftY;
+} Ufc3CpuInputV2;
+typedef int32_t (__cdecl *Ufc3InputV2)(const Ufc3FrameV1*, uint32_t, Ufc3CpuInputV2*);
+typedef void (__cdecl *Ufc3AppliedV2)(const Ufc3FrameV1*, uint32_t, const Ufc3CpuInputV2*);
+// round_v1(0,0) returns 1 to request multi-round sampling. Subsequent rounds start at 1.
+enum { UFC3_ROUND_LIVE = 1, UFC3_ROUND_PAUSED, UFC3_ROUND_BREAK, UFC3_ROUND_FINISHED };
+typedef int32_t (__cdecl *Ufc3RoundV1)(uint32_t round, uint32_t phase);
+
 // Borrowed for the duration of a callback. No exceptions across the boundary.
 typedef struct Ufc3StatsV1 {
   float stamina, cap;
