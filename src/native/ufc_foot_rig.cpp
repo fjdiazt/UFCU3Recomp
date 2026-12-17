@@ -237,6 +237,21 @@ void PrepareFootDraw(uint32_t device,ScopedFootDraw& draw) {
       if(delta) mask<<=4;
       if(traced[owner][side]&mask) return;
       traced[owner][side]|=mask;
+      if(delta && mask==16) {
+        auto& frame=frames[owner][side];
+        auto factor=[](const float m[3][4],const float* axis) {
+          float norm=0;
+          for(int i=0;i<3;i++) {
+            float x=m[i][0]*axis[0]+m[i][1]*axis[1]+m[i][2]*axis[2];
+            norm+=x*x;
+          }
+          return std::sqrt(norm);
+        };
+        auto& p=patches[side];
+        float length=factor(p.foot,frame.forward);
+        REXLOG_INFO("[foot] factors {} {:.3f} {:.3f} {:.3f}",actor.id,length,
+                    factor(p.foot,frame.lateral),factor(p.toe,frame.forward)/length);
+      }
       REXLOG_INFO("[foot] draw {} {} {} {} {} {} vb {:08X} n{} changed {}",epoch,owner,actor.id,
                   side?"R":"L",part,actor.instance,vb,piece->vertices,delta);
     };

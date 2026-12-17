@@ -983,4 +983,8 @@ UFC3_SAVE_IMPORT(XamContentClose) {
   ufc3_save_fn_XamContentClose()(ctx, base);
   if (ufc3_save::Tracing()) REXLOG_INFO("[save] XamContentClose('{}') -> {:08X}", root, ctx.r3.u32);
   ufc3_save::CommitRoot(root, "XamContentClose");
+#if defined(SVR_NATIVE_RENDERER)
+  if (bd::gpu::FootEnabled() && ufc3_save::Upper(root) == "UFC2012")
+    bd::gpu::NoteCafClose(ctx.r3.u32 == 0);
+#endif
 }
