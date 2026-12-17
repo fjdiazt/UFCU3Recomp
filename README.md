@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- The native renderer now supports the optional [Fighter proportions plugin](https://github.com/fjdiazt/UFCU3AIStudio#fighter-proportions). Use F4 to adjust each fighter’s appearance in offline Exhibition and Create a Fighter. Reach and collisions stay unchanged.
+
 - Controls v1 plugins can pause the referee's ground inactivity timer during offline Exhibition without changing clinch breaks.
 - Controls v1 plugins can now save settings in `ufc3.toml` and restore them before the first fight. Existing plugins need no changes.
 - Controls v1 plugins can direct submission scoring and outcomes or hide the submission HUD independently during offline Exhibition. Older plugins keep their existing behavior.
