@@ -52,6 +52,7 @@ class Loader {
   Ufc3ModV2 ai_{};
   struct Shapes : Ufc3ProportionsV1 { const Ufc3BodyV1* body; } shapes_{};
   std::atomic<bool> shapes_ready_{};
+  Ufc3InputV1 input_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
   std::atomic<bool> ready_{false};
@@ -73,7 +74,8 @@ class Loader {
     if (reinterpret_cast<Entry>(fn)(1, &table) != 1 || table.version != 1 ||
         table.size < offsetof(Ufc3ControlsV1, submission_input) || !table.shutdown) return false;
     if (table.size < offsetof(Ufc3ControlsV1, prevent_standup)) table.submission_input = nullptr;
-    if (table.size < sizeof(table)) table.prevent_standup = nullptr;
+    if (table.size < offsetof(Ufc3ControlsV1, block_transition)) table.prevent_standup = nullptr;
+    if (table.size < sizeof(table)) table.block_transition = nullptr;
     modules_.back().controls = true;
     controls_.push_back(table);
     return table.draw && table.block_loss;
@@ -138,6 +140,7 @@ class Loader {
           shapes_.body=body;
         }
       }
+      if (ai) input_ = reinterpret_cast<Ufc3InputV1>(GetProcAddress(handle, "ufc3_mod_input_v1"));
     }
     if (settings) {
       for (const auto& module : modules_) {
@@ -182,6 +185,11 @@ class Loader {
 
   bool AiReady() const { return ai_ready_.load(); }
 
+  // Called only within VisitAi, under the provider lifetime lock.
+  int32_t ReadInput(const Ufc3FrameV1& frame, int side, Ufc3CpuInputV1& input) {
+    return input_ ? input_(&frame, side, &input) : 0;
+  }
+
   // AI callbacks are serialized and cannot wait behind Settings or file I/O.
   template<class F> bool VisitAi(F fn) {
     std::unique_lock lock(ai_guard_, std::try_to_lock);
@@ -209,6 +217,7 @@ class Loader {
       modules_.pop_back();
     }
     ai_ = {};
+    input_ = nullptr;
   }
 };
 
@@ -216,6 +225,9 @@ inline Loader provider;
 inline std::atomic<uint32_t> bound{};
 inline uint64_t generation;
 void Frame(uint8_t* base);
+inline bool GeneratorInput(uint32_t lr, uint32_t stack, uint32_t buttons, uint32_t axes) {
+  return lr == 0x82BC130C && buttons == stack + 80 && axes == stack + 112;
+}
 void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes);
 bool Poll(uint8_t* base, double selector, int& result);
 inline bool Enabled() { return provider.AiReady(); }
@@ -244,6 +256,21 @@ bool Checked(const Ufc3FrameV1& frame, int corner, int id, Call call, Refresh re
     if (poll) api.commit_poll();
     return true;
   });
+}
+
+inline std::optional<int16_t> StickX(Ufc3CpuInputV1 input, float facing) {
+  if (!input.leftX) return 0;
+  if (input.leftX == INT16_MIN || (facing != 1.f && facing != -1.f)) return std::nullopt;
+  return int16_t(input.leftX * int(facing));
+}
+
+template<class Refresh>
+bool Input(const Ufc3FrameV1& frame, int corner, int id, Ufc3CpuInputV1& mask, Refresh refresh) {
+  Ufc3CpuInputV1 proposed{};
+  auto read = [&](const auto&, int side) { return provider.ReadInput(frame, side, proposed); };
+  if (!Checked(frame, corner, id, read, refresh)) return false;
+  mask = proposed;
+  return true;
 }
 
 template<class Refresh>

@@ -34,6 +34,22 @@ void SameFrameTwoProviders(SampleData sample) {
   }
 }
 
+void TransitionDefense() {
+  Ufc3ControlsV1 plugins[2]{};
+  assert(!BlockTransition(7,0,210,210,plugins));
+  plugins[1].block_transition=[](uint32_t gen,uint32_t defender) {
+    assert(gen == 7);
+    return defender == 0 ? 1 : 2;
+  };
+  assert(BlockTransition(7,0,210,210,plugins));
+  assert(BlockTransition(7,0,106,106,plugins));
+  assert(!BlockTransition(7,1,210,210,plugins));
+  assert(!BlockTransition(7,0,1,1,plugins));
+  assert(!BlockTransition(7,0,106,210,plugins));
+  assert(!BlockTransition(0,0,106,106,plugins));
+  assert(!BlockTransition(7,2,106,106,plugins));
+}
+
 void RefereeStandup(SampleData sample) {
   assert(BothGrounded(200,253) && BothGrounded(236,236));
   assert(!BothGrounded(199,200) && !BothGrounded(253,254) && !BothGrounded(106,106));
@@ -167,6 +183,7 @@ int main() {
   }
   SameFrameTwoProviders(input);
   RefereeStandup(input);
+  TransitionDefense();
   SubmissionHud(input);
   SubmissionInput(input);
   static int flags;

@@ -75,6 +75,14 @@ inline uint32_t L32(uint8_t*,uint32_t);
 
 #include "direct_fight.h"
 
+// The CPU generator writes contest stick axes after 82BBDE28. Apply input just before it caches the pad.
+extern "C" REX_FUNC(sub_82BAE458) {
+  const uint32_t brain = ctx.r3.u32, buttons = ctx.r4.u32, axes = ctx.r5.u32;
+  const bool generator = ufc3_mod::GeneratorInput(ctx.lr, ctx.r1.u32, buttons, axes);
+  counted_82BAE458(ctx, base);
+  if (generator) ufc3_mod::ClearInput(base, brain, buttons, axes);
+}
+
 namespace ufc3_mod {
 namespace aa = ufc3_ai_act;
 
@@ -111,9 +119,15 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
       return Ufc3FrameV1{};
     return SampleAi(base);
   };
-  if (!Neutral(SampleAi(base), corner, aa::FidOfAi(base, ai), refresh)) return;
-  REX_STORE_U32(buttons, 0);
+  const auto frame = SampleAi(base);
+  const int id = aa::FidOfAi(base, ai);
+  Ufc3CpuInputV1 input{};
+  if (!Input(frame, corner, id, input, refresh) && !Neutral(frame, corner, id, refresh)) return;
+  const auto x = StickX(input, input.leftX ? ufc3_rules::LF(base, brain + 11964) : 0.f);
+  if (!x) return;
+  REX_STORE_U32(buttons, input.buttons);
   std::memset(base + axes, 0, 72);
+  if (*x) REX_STORE_U16(axes + 48, uint16_t(*x));
 }
 
 void Frame(uint8_t* base) {

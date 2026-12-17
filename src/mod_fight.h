@@ -51,6 +51,16 @@ inline bool BothGrounded(int red, int blue) {
   return red >= 200 && red <= 253 && blue >= 200 && blue <= 253;
 }
 
+inline bool BlockTransition(uint32_t generation, unsigned attacker, int pos, int other,
+                            std::span<const Ufc3ControlsV1> controls) {
+  const bool clinch = pos >= 100 && pos < 200 && other >= 100 && other < 200;
+  if (!generation || attacker > 1 || !(clinch || BothGrounded(pos,other))) return false;
+  // Game index 0 attacks blue (role 0), index 1 attacks red (role 1).
+  for (const auto& api : controls)
+    if (api.block_transition && api.block_transition(generation,attacker) == 1) return true;
+  return false;
+}
+
 class Fight {
   std::mutex guard_;
   Ufc3FightV1 frame_{};

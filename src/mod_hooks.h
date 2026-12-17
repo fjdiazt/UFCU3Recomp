@@ -69,6 +69,27 @@ inline bool Live(uint8_t* base, uint32_t m) {
          !L32(base,m+712) && !L32(base,m+ufc3_titles::kEndType);
 }
 
+inline bool DefendTransition(uint8_t* base, uint32_t move) {
+  if (!provider.Ready() || !Range(base,move,116) || L32(base,move+112)) return false;
+  const auto m = L32(base,ufc3_titles::kMatchPtr);
+  if (!Live(base,m)) return false;
+  const auto p = L32(base,move);
+  const unsigned i = L32(base,m+380) == p ? 0 : 1;
+  const auto q = L32(base,m+380+4*(1-i));
+  const auto generation = fight.Eligible(m,p,i+1);
+  if (!generation || fight.Eligible(m,q,2-i) != generation ||
+      !Identity(base,m,p,i) || !Identity(base,m,q,1-i) ||
+      !Range(base,p,22080) || !Range(base,q,22080) ||
+      L32(base,p+21800) != move-32 || Wheel(base,p) || Wheel(base,q)) return false;
+  bool block = false;
+  provider.WithControls([&](auto controls) {
+    block = BlockTransition(generation,i,ufc3_rules::YcPos(base,p),ufc3_rules::YcPos(base,q),controls);
+  });
+  if (block && REXCVAR_GET(ufc3_move_trace))
+    REXLOG_INFO("[movetrace] blocked transition by {} at {}",i ? "blue" : "red",ufc3_rules::YcPos(base,p));
+  return block;
+}
+
 inline void Loss(PPCRegister& mask, unsigned side, uint32_t p, uint32_t m, unsigned resource) {
   if (!provider.Ready()) return;
   auto base = REX_KERNEL_MEMORY()->virtual_membase();
@@ -156,6 +177,21 @@ bool ufc3_mod_wheel_hold(PPCRegister& root, PPCRegister& scorer) {
 
 bool ufc3_mod_hide_submission_hud() {
   return ufc3_mod::provider.Ready() && ufc3_mod::fight.HideSubmissionHud();
+}
+
+// Resolve a pending success (1) as the stock defense (2) before the game commits the move.
+REX_EXTERN(__imp__sub_82DD2D48);
+extern "C" REX_FUNC(sub_82DD2D48) {
+  if (ctx.r4.u32 == 1 && ufc3_mod::DefendTransition(base,ctx.r3.u32)) ctx.r4.u64 = 2;
+  __imp__sub_82DD2D48(ctx,base);
+}
+
+// The reversal starts before outcome 3 is recorded. Take the stock block branch instead.
+REX_EXTERN(__imp__sub_82904660);
+extern "C" REX_FUNC(sub_82904660) {
+  const auto move = ctx.lr == 0x82DB3EE0 ? ctx.r29.u32 : ctx.lr == 0x82DC5C50 ? ctx.r27.u32 : 0;
+  __imp__sub_82904660(ctx,base);
+  if (move && ctx.r3.u8 && ufc3_mod::DefendTransition(base,move)) ctx.r3.u64 = 0;
 }
 
 void ufc3_mod_submission_step(PPCRegister& root) {

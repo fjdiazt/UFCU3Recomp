@@ -12,6 +12,11 @@ static std::atomic<int> ids[2];
 static std::thread worker;
 static int shutdowns;
 static int commits;
+extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_input_v1(const Ufc3FrameV1*, uint32_t side, Ufc3CpuInputV1* input) {
+  if (side == 1) input->buttons = 2048;
+  else input->leftX = -32767;
+  return 1;
+}
 static void __cdecl Commit() { ++commits; }
 extern "C" __declspec(dllexport) int __cdecl Commits() { return commits; }
 static void __cdecl Frame(const Ufc3FrameV1* frame) {

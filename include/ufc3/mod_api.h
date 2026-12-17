@@ -34,6 +34,13 @@ typedef struct Ufc3ModV2 {
 
 typedef int32_t (__cdecl *Ufc3InitV2)(uint32_t host_version, Ufc3ModV2* out);
 
+// Optional AI export ufc3_mod_input_v1. Positive left X moves toward the opponent.
+typedef struct Ufc3CpuInputV1 {
+  uint32_t buttons;
+  int16_t leftX;
+} Ufc3CpuInputV1;
+typedef int32_t (__cdecl *Ufc3InputV1)(const Ufc3FrameV1*, uint32_t side, Ufc3CpuInputV1* input);
+
 // Borrowed for the duration of a callback. No exceptions across the boundary.
 typedef struct Ufc3StatsV1 {
   float stamina, cap;
@@ -83,6 +90,8 @@ typedef struct Ufc3ControlsV1 {
   int32_t (__cdecl *submission_input)(uint32_t generation, uint32_t held, uint32_t pressed);
   // Return 1 to suspend the referee's ground inactivity timer. Clinches are unaffected.
   int32_t (__cdecl *prevent_standup)(uint32_t generation);
+  // Return 1 to block an opponent transition. Defender 0 is blue, 1 is red.
+  int32_t (__cdecl *block_transition)(uint32_t generation, uint32_t defender);
 } Ufc3ControlsV1;
 
 #ifdef __cplusplus

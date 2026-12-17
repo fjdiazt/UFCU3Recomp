@@ -3,6 +3,9 @@
 #include "direct_fight_spec.h"
 #include "legend_fights.h"
 
+REXCVAR_DEFINE_BOOL(ufc3_pad_trace, false, "ufc3",
+                    "Log both resolved fighter pads during an offline direct match ([director-pad])");
+
 REXCVAR_DEFINE_STRING(
     ufc3_direct_fight, "", "ufc3",
     "Direct start: mode:exhibition|practice,red:<id>,blue:<id>,class:hw,rules:ufc,pad:none|red|blue|both");
@@ -221,7 +224,52 @@ inline uint32_t LiveCharacter(uint8_t* base, uint32_t match, int corner) {
   return int(L32(base, ch + 1644) / 100) == (corner ? spec.blue : spec.red) ? ch : 0;
 }
 
+// Both human and CPU input land on this pad. Preserve the director history format.
+inline uint32_t tracedMatch{};
+inline void TracePads(uint8_t* base) {
+  const auto m = tracedMatch;
+  if (L32(base, ufc3_quick::kMatchPtr) != m || !ufc3_quick::Readable(base, m, 15836) ||
+      L32(base, m + ufc3_quick::kMatchPhase) != UINT32_MAX ||
+      rex::cvar::GetFlagByName("ufc3_online_mode") == "true" || !REXCVAR_GET(ufc3_pad_trace)) {
+    tracedMatch = 0;
+    return;
+  }
+  const float tick = ufc3_rules::LF(base, m + 15832);
+  if (!std::isfinite(tick) || tick < 0 || L32(base, m + 712)) return;
+  struct Pad {
+    bool cpu;
+    int pos;
+    uint32_t buttons;
+    int lx, ly, rx, ry;
+    uint32_t leftFlick, rightFlick;
+    bool operator==(const Pad&) const = default;
+  };
+  static Pad last[2]{};
+  static uint64_t logged[2]{};
+  const auto now = GetTickCount64();
+  for (int i : {0, 1}) {
+    const int corner = 1 - i;
+    const auto ch = LiveCharacter(base, m, corner);
+    if (!ch) continue;
+    const auto pad = L32(base, ch + 17004);
+    if (!ufc3_ai_act::Ptr(pad) || !ufc3_quick::Readable(base, pad, 440)) continue;
+    auto axis = [&](int offset) {
+      const float v = ufc3_rules::LF(base, pad + offset);
+      return std::isfinite(v) ? int(std::round(std::clamp(v, -1.f, 1.f) * 100)) : 0;
+    };
+    Pad p{ufc3_ai_act::CpuCorner(base, corner), ufc3_rules::YcPos(base, ch), L32(base, pad + 436),
+          axis(160), axis(164), axis(376), axis(380), L32(base, pad + 200), L32(base, pad + 416)};
+    if (logged[i] && p == last[i] && now - logged[i] < 2000) continue;
+    last[i] = p;
+    logged[i] = now;
+    REXLOG_INFO("[director-pad] p{} {} {:.2f} {} {:08X} {} {} {} {} {} {}",
+                i + 1, p.cpu ? "cpu" : "human", tick, p.pos, p.buttons,
+                p.lx, p.ly, p.rx, p.ry, p.leftFlick, p.rightFlick);
+  }
+}
+
 inline void Observe(uint8_t* base) {
+  if (tracedMatch) TracePads(base);
   if (state != State::Loading) return;
   const auto m = L32(base, ufc3_quick::kMatchPtr);
   if (!m || !ufc3_quick::Readable(base, m, 15836)) return;
@@ -256,6 +304,7 @@ inline void Observe(uint8_t* base) {
     if (!LiveCharacter(base, m, 0) || !LiveCharacter(base, m, 1))
       return Reject("unexpected live fighter");
     state = State::Off;
+    if (REXCVAR_GET(ufc3_pad_trace)) tracedMatch = m;
     if (ufc3_mod::Enabled()) {
       ufc3_mod::generation = GetTickCount64();
       ufc3_mod::bound = m;

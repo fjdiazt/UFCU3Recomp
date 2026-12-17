@@ -4,6 +4,10 @@
 
 using namespace ufc3_mod;
 int wmain(int argc, wchar_t** argv) {
+  assert(GeneratorInput(0x82BC130C, 1000, 1080, 1112));
+  assert(!GeneratorInput(0x82BC12EC, 1000, 1080, 1112));
+  assert(!GeneratorInput(0x82BC130C, 1000, 1084, 1112));
+  assert(!GeneratorInput(0x82BC130C, 1000, 1080, 1116));
   assert(argc == 2);
   assert(ParsePaths(GetCommandLineW()) == Paths{} && !Enabled());
   assert(!GetModuleHandleW(argv[1]));
@@ -42,6 +46,19 @@ int wmain(int argc, wchar_t** argv) {
     return Dispatch(frame, corner, id, 0, selector, result, [&] { return after; });
   };
   assert(Side(1) == 0 && Side(0) == 1);
+  Ufc3CpuInputV1 mask{77, 0};
+  auto current = [&] { return frame; };
+  assert(Input(frame, 0, 301, mask, current) && mask.buttons == 2048);
+  assert(Input(frame, 1, 303, mask, current) && mask.leftX == -32767);
+  assert(StickX(mask, 1.f) == -32767 && StickX(mask, -1.f) == 32767);
+  assert(!StickX(mask, 0.f).has_value() && !StickX({4096, 32767}, NAN).has_value());
+  assert(StickX({2048, 0}, NAN) == 0);
+  auto lost = frame;
+  lost.fighters[1].cpu = 0;
+  assert(!Input(frame, 0, 301, mask, [&] { return lost; }) && mask.leftX == -32767);
+  lost = frame;
+  lost.generation++;
+  assert(!Input(frame, 0, 301, mask, [&] { return lost; }) && mask.leftX == -32767);
   assert(!poll(-1, 303, -99, frame) && !poll(0, 303, -99, frame));
   assert(!poll(0, 301, 12, frame) && result == 17);
   for (auto id : {NAN, INFINITY, -INFINITY, 1e20f, -99.5f})
@@ -75,4 +92,8 @@ int wmain(int argc, wchar_t** argv) {
   assert(calls() == 2 && !Enabled());
   FreeLibrary(ref);
   assert(!GetModuleHandleW(argv[1]));
+  assert(!Input(frame, 0, 301, mask, current) && mask.leftX == -32767);
+  assert(provider.Load(std::filesystem::path(argv[1]).parent_path() / "ai.dll"));
+  assert(!Input(frame, 0, 301, mask, current) && mask.leftX == -32767);
+  provider.Stop();
 }

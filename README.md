@@ -6,6 +6,10 @@
 
 - The native renderer now supports the optional [Fighter proportions plugin](https://github.com/fjdiazt/UFCU3AIStudio#fighter-proportions). Use F4 to adjust each fighter’s appearance in offline Exhibition and Create a Fighter. Reach and collisions stay unchanged.
 
+- AI v2 plugins can optionally supply CPU buttons and forward or backward movement through `ufc3_mod_input_v1`. The game rechecks fighter ownership and match state before applying input.
+
+- Controls v1 plugins can block opponent transitions for either defender on the ground and in the clinch during offline Exhibition.
+- Offline [direct matches](#direct-launch) support opt-in fighter input history with `--ufc3_pad_trace=true`.
 - Controls v1 plugins can pause the referee's ground inactivity timer during offline Exhibition without changing clinch breaks.
 - Controls v1 plugins can now save settings in `ufc3.toml` and restore them before the first fight. Existing plugins need no changes.
 - Controls v1 plugins can direct submission scoring and outcomes or hide the submission HUD independently during offline Exhibition. Older plugins keep their existing behavior.
@@ -36,6 +40,8 @@ A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompi
 > LEGEND FIGHTS locked while its flow is redone. Crowd crackle and missing name calls are fixed in the updated mod pack.
 
 ## Direct launch
+
+To record both fighters, add `--ufc3_pad_trace=true --log_level=info` and a fresh `--log_file` path to a direct launch. Logging defaults to off. No AI plugin is required. After the bell, each `[director-pad]` line identifies the side, CPU or human owner, fight tick, position, hexadecimal button mask, left and right stick X/Y percentages and two flick flags. The game records changes and a two-second heartbeat during active play. Inputs between samples can be missed. Optional `--ufc3_move_trace=true` adds animation events for comparison.
 
 After initial profile setup, run one command from the game folder. The first starts Exhibition. The second starts Practice with the same fighters in the gym. Neither requires a plugin.
 
