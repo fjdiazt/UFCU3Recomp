@@ -7,13 +7,15 @@
 - Controls v1 plugins can pause the referee's ground inactivity timer during offline Exhibition without changing clinch breaks.
 - Controls v1 plugins can now save settings in `ufc3.toml` and restore them before the first fight. Existing plugins need no changes.
 - Controls v1 plugins can direct submission scoring and outcomes or hide the submission HUD independently during offline Exhibition. Older plugins keep their existing behavior.
+- [Direct launch](#direct-launch) accepts `mode:practice` for an untimed gym session with the same fighters and controls. Exhibition remains the default.
+- [Direct Exhibition](#direct-launch) now supports saved fighters, UFC and PRIDE weight classes, and independent CPU or gamepad control. No plugin required.
+
 - Added [Plugins](#native-plugins) below Mods in Settings. Install trusted ZIPs and enable multiple native plugins together.
 - Controls v1 plugins can hold submission time and protect either corner from losing points independently. Older plugins that request a full freeze still work.
 
 - The native loader supports F4 controls v1 and AI v2. Rebuild older AI plugins for v2. CPU replies require a matching live frame. Direct startup verifies both fighter IDs and rejects SDK input scripts.
 - Plugins can observe verified direct matches, answer CPU AI polls and clear generated CPU input for idle fighters. A change of corner ownership or match state invalidates the reply.
 - The game accepts trusted local DLLs via repeated `--ufc3_mod_plugin=<absolute path.dll>`. Loading is off by default. An explicit load or [ABI](include/ufc3/mod_api.h) failure stops startup.
-- Start a stock CPU Exhibition directly with `--ufc3_direct_fight=red:<id>,blue:<id>,rules:pride,class:hw,pad:none`. Requires completed profile setup and two distinct PRIDE heavyweights. Blue is P1 and red is P2. Check the `[direct] bell` log for zero menu and simulated input counts.
 
 A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompilation with the
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk). It runs the original game code natively. It is not an emulator.
@@ -30,6 +32,21 @@ A native Windows PC port of a **2012 Xbox 360 MMA game**, made by static recompi
 >
 > **v1.2.1 (alpha fixes):** ring crowd also at the game's own ring arena, gloves come back after the VALE TUDO preset,
 > LEGEND FIGHTS locked while its flow is redone. Crowd crackle and missing name calls are fixed in the updated mod pack.
+
+## Direct launch
+
+After initial profile setup, run one command from the game folder. The first starts Exhibition. The second starts Practice with the same fighters in the gym. Neither requires a plugin.
+
+```powershell
+.\ufc3.exe --ufc3_renderer=native "--ufc3_direct_fight=red:301,blue:1200,rules:pride,class:hw,pad:none"
+.\ufc3.exe --ufc3_renderer=native "--ufc3_direct_fight=red:301,blue:1200,rules:pride,class:hw,pad:none,mode:practice"
+```
+
+- Omit `mode` or use `mode:exhibition` for a regular fight. `mode:practice` selects the UFC cage or PRIDE ring in the gym. Check `[direct] setup` for mode 3 (Exhibition) or mode 17 and stage 30 (Practice).
+- Choose two distinct eligible fighter IDs. Blue is P1 and red is P2. The example uses the first saved fighter in blue. IDs `1200` through `1239` select saved slots 1 through 40 in the active profile. Empty or ineligible slots reject the request.
+- UFC supports `hw`, `lhw`, `mw`, `ww`, `lw`, `fw` and `bw`. PRIDE supports `hw`, `mw`, `ww` and `lw`. Defaults are `rules:ufc,class:hw,pad:none`.
+- `pad:none` gives both fighters CPU control. `pad:red` or `pad:blue` assigns gamepad 1 to that fighter. `pad:both` assigns gamepads 1 and 2 to red and blue respectively. Connect pads before launch. When an Exhibition title fight moves the champion to red, controls follow each fighter.
+- Use direct start alone without Quick Fight or input scripts. The `[direct] bell` log records startup time, menu count, simulated input count and final red and blue IDs. Both counts should be zero.
 
 ## Native plugins
 
