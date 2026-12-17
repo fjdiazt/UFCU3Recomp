@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- Offline Practice now applies saved fighter proportions to both fighters. Exhibition-only cheats stay inactive in Practice.
+
 - F4 Fighter proportions **−** and **+** buttons now adjust values by 0.01 per click.
 
 - The native renderer now supports the optional [Fighter proportions plugin](https://github.com/fjdiazt/UFCU3AIStudio#fighter-proportions). Use F4 to adjust each fighter’s appearance in offline Exhibition and Create a Fighter. Reach and collisions stay unchanged.

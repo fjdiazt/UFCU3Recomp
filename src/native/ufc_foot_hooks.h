@@ -111,8 +111,22 @@ void ObserveRoster(uint8_t* base,uint32_t serial) {
   static uint32_t previous;
   FootActor actors[2]{};
   static uint32_t ids[2]{},instances[2]{};
-  if(!serial && !previous) return;
-  auto sample=ufc3_mod::Decode(base);
+  ufc3_mod::SampleData sample{};
+  if(serial) {
+    sample=ufc3_mod::Decode(base);
+  } else {
+    // Practice has no Exhibition lifecycle. Bind cosmetics only, leaving fight controls inactive.
+    auto mode=L32(base,ufc3_titles::kModePtr);
+    auto match=L32(base,ufc3_titles::kMatchPtr);
+    if(Range(base,mode,13) && base[mode+12]==17 && Range(base,match,15852) &&
+       rex::cvar::GetFlagByName("ufc3_online_mode")!="true") {
+      for(unsigned i=0;i<2;i++) sample.fighter[i]=L32(base,match+380+4*i);
+      if(ufc3_mod::Identity(base,match,sample.fighter[0],0) &&
+         ufc3_mod::Identity(base,match,sample.fighter[1],1))
+        serial=sample.match=match;
+    }
+    if(!serial && !previous) return;
+  }
   bool same=previous==serial && sample.match;
   for(unsigned i=0;same && i<2;i++) {
     auto ch=sample.fighter[i];
