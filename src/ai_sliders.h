@@ -395,9 +395,10 @@ extern "C" REX_FUNC(sub_82D95C70) {
   const double id = ctx.f1.f64;
   ctx = saved;
   int value = 0;
-  if (ufc3_mod::Poll(base, id, value)) {
+  const bool sent=ufc3_mod::Poll(base,id,value);
+  if (sent || id==6300 || id==6301) {
     ctx.r3.u64 = L;
-    ctx.f1.f64 = double(value);
+    ctx.f1.f64 = ufc3_mod::PollValue(id,sent,value);
     sub_827B4EA0(ctx, base);
     ctx = saved;
     ctx.r3.s64 = 1;

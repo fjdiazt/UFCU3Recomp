@@ -19,6 +19,14 @@ extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_input_v1(const Ufc3Fra
 }
 #ifdef PROBE_V2
 static int applied;
+static Ufc3ReadsV1 reader{};
+extern "C" __declspec(dllexport) void __cdecl ufc3_mod_reads_v1(const Ufc3ReadsV1* r) {
+  if (r && r->size >= sizeof reader && r->version == 1) reader=*r;
+}
+extern "C" __declspec(dllexport) int __cdecl CanRead() {
+  uint32_t word=1;
+  return reader.read_u32 ? reader.read_u32(0,0,&word) : -1;
+}
 extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_hands_v1(const Ufc3FrameV1* f,uint32_t side,
     int32_t facing,const Ufc3HandsV1* p) {
   return f->generation==7 && side==1 && facing==-1 && p && p->left[0]==-12 && p->right[2]==88;
@@ -42,9 +50,13 @@ static void __cdecl Frame(const Ufc3FrameV1* frame) {
   if (!first) first = frame->tick;
   last = frame->tick;
 }
+static bool pending;
+static int32_t raw;
+extern "C" __declspec(dllexport) void __cdecl Offer(int32_t value) { raw=value; pending=true; }
 static int32_t __cdecl Poll(const Ufc3FrameV1* frame, uint32_t side, int32_t script, int32_t selector, int32_t* value) {
   if (side < 2 && frame->fighters[side].cpu && script == 0)
     ids[side] = frame->fighters[side].id;
+  if (selector==6300 && pending && side==0) { pending=false; *value=raw; return 1; }
   if (selector != -99) return 0;
   *value = 42;
   return 1;

@@ -18,6 +18,13 @@ typedef struct Ufc3FrameV1 {
   Ufc3FighterV1 fighters[2];
 } Ufc3FrameV1;
 
+// Optional ufc3_mod_reads_v1. Only during live on_frame. -1 = guest VA, 0/1 = fighter offset.
+typedef struct Ufc3ReadsV1 {
+  uint32_t size, version;
+  int32_t (__cdecl *read_u32)(int32_t side, uint32_t address_or_offset, uint32_t* out);
+} Ufc3ReadsV1;
+typedef void (__cdecl *Ufc3BindReadsV1)(const Ufc3ReadsV1*);
+
 typedef struct Ufc3ModV2 {
   uint32_t size, version;
   // Fixed v2 prefix allows shutdown even if another callback fails validation.

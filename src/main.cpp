@@ -186,11 +186,43 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
       Neutral(frame,corner,id,refresh)) write(0,0,0);
 }
 
+#ifdef UFC3_VERIFY_V3_READS
+inline SampleData Decode(uint8_t*);
+#endif
 void Frame(uint8_t* base) {
   if (!Enabled() || !bound) return;
   provider.VisitAi([&](const auto& api) {
     auto f = SampleAi(base,true);
     if (f.phase == UFC3_ENDED) bound = 0;
+    if (f.phase != UFC3_LIVE) {
+      api.on_frame(&f);
+      return true;
+    }
+    const auto match=bound.load();
+    auto current=[&] {
+      return match && bound==match && generation==f.generation &&
+             aa::R32(base,0x83574A08)==match;
+    };
+    ReadScope scope([&](int side) {
+      return current() ? ufc3_direct::LiveCharacter(base,match,1-side) : 0u;
+    }, [&](uint32_t a) -> const uint8_t* {
+      if (!current() || a<0x10000 || !ufc3_quick::GuestPagesReadable(a,4)) return nullptr;
+      MEMORY_BASIC_INFORMATION mi{};
+      auto p=base+a;
+      if (!VirtualQuery(p,&mi,sizeof mi) || mi.State!=MEM_COMMIT ||
+          (mi.Protect & (PAGE_GUARD|PAGE_NOACCESS)) ||
+          static_cast<uint8_t*>(mi.BaseAddress)+mi.RegionSize < p+4) return nullptr;
+      return p;
+    });
+#ifdef UFC3_VERIFY_V3_READS
+    if (REXCVAR_GET(ufc3_pad_trace)) {
+      auto reference=Decode(base);
+      for (int side : {0,1}) {
+        const auto& st=reference.stats[1-side];
+        REXLOG_INFO("[v3ref] {} {} {} {} {}",f.generation,f.tick,side,st.stamina,st.cap);
+      }
+    }
+#endif
     api.on_frame(&f);
     return true;
   });
@@ -202,11 +234,15 @@ bool Poll(uint8_t* base, double selector, int& result) {
   if (!ai) return false;
   int corner = aa::CornerOfAi(base, ai);
   int script = aa::Script(base);
-  return Dispatch(SampleAi(base), corner, aa::FidOfAi(base, ai), script, selector, result, [&] {
+  const int fighter=aa::FidOfAi(base, ai);
+  const bool sent=Dispatch(SampleAi(base), corner, fighter, script, selector, result, [&] {
     if (aa::Ai(base) != ai || aa::CornerOfAi(base, ai) != corner || aa::Script(base) != script)
       return Ufc3FrameV1{};
     return SampleAi(base);
   });
+  if (sent && selector==6300 && REXCVAR_GET(ufc3_ai_act_trace))
+    REXLOG_INFO("[v3raw] {} {} {}",fighter,script,result);
+  return sent;
 }
 }  // namespace ufc3_mod
 #include "mod_hooks.h"

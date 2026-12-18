@@ -82,6 +82,16 @@ int wmain(int argc, wchar_t** argv) {
   assert(!Valid(bad));
   Ufc3FrameV1 frame{7, 10, UFC3_LIVE, 0, {{303, 0, 1}, {301, 1, 1}}};
   test_applied(ref,frame);
+  auto read = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "CanRead"));
+  assert(bool(read)==bool(GetProcAddress(ref,"Applied")));
+  if (read) {
+    assert(!read());
+    {
+      ReadScope scope([](int){return 1u;},[](uint32_t){return reinterpret_cast<const uint8_t*>("word");});
+      assert(read()==1);
+    }
+    assert(!read());
+  }
   int result = 17;
   auto poll = [&](int corner, int id, double selector, Ufc3FrameV1 after) {
     return Dispatch(frame, corner, id, 0, selector, result, [&] { return after; });
@@ -127,6 +137,18 @@ int wmain(int argc, wchar_t** argv) {
   assert(poll(1, 303, -99, frame) && result == 42);
   assert(poll(0, 301, -99, frame));
   assert(commits() == 2);
+  auto offer=reinterpret_cast<void(__cdecl*)(int32_t)>(GetProcAddress(ref,"Offer"));
+  auto query=[&](int corner,const Ufc3FrameV1& next) {
+    bool sent=poll(corner, corner ? 303 : 301, 6300,next);
+    return PollValue(6300,sent,result);
+  };
+  for (int value : {0,INT32_MIN,INT32_MAX,-1}) {
+    offer(value);
+    assert(query(0,frame)==0.5 && query(1,frame)==double(value) && query(1,frame)==0.5);
+  }
+  offer(0);
+  assert(query(1,lost)==0.5 && query(1,frame)==0.5 && commits()==6);
+  assert(PollValue(6301,false,1)==0);
   provider.Stop();
   assert(!poll(1, 303, -99, frame));
   provider.Stop();

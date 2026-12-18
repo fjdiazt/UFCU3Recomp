@@ -1,6 +1,7 @@
 #pragma once
 #include "../include/ufc3/mod_api.h"
 #include "../include/ufc3/proportions.h"
+#include "mod_reads.h"
 #include <utility>
 #include <atomic>
 #include <cmath>
@@ -149,6 +150,8 @@ class Loader {
         input_ = reinterpret_cast<Ufc3InputV1>(GetProcAddress(handle, "ufc3_mod_input_v1"));
         axes_ = reinterpret_cast<Ufc3InputV2>(GetProcAddress(handle, "ufc3_mod_input_v2"));
         applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
+        if (auto bindReads = reinterpret_cast<Ufc3BindReadsV1>(GetProcAddress(handle, "ufc3_mod_reads_v1")))
+          bindReads(&reads);
         round_ = reinterpret_cast<Ufc3RoundV1>(GetProcAddress(handle, "ufc3_mod_round_v1"));
         positions_ = reinterpret_cast<Ufc3PositionsFnV1>(GetProcAddress(handle, "ufc3_mod_positions_v1"));
         hands_ = reinterpret_cast<Ufc3HandsFnV1>(GetProcAddress(handle, "ufc3_mod_hands_v1"));
@@ -291,6 +294,10 @@ inline bool GeneratorInput(uint32_t lr, uint32_t stack, uint32_t buttons, uint32
 }
 void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes);
 bool Poll(uint8_t* base, double selector, int& result);
+inline double PollValue(double selector, bool sent, int value) {
+  return sent ? double(value) : selector==6300 ? 0.5 : 0.0;
+}
+
 inline bool Enabled() { return provider.AiReady(); }
 
 inline int Side(int corner) { return 1 - corner; }
