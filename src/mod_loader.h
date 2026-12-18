@@ -57,6 +57,7 @@ class Loader {
   Ufc3AppliedV2 applied_{};
   Ufc3RoundV1 round_{};
   Ufc3PositionsFnV1 positions_{};
+  Ufc3HandsFnV1 hands_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
   std::atomic<bool> ready_{false};
@@ -150,6 +151,7 @@ class Loader {
         applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
         round_ = reinterpret_cast<Ufc3RoundV1>(GetProcAddress(handle, "ufc3_mod_round_v1"));
         positions_ = reinterpret_cast<Ufc3PositionsFnV1>(GetProcAddress(handle, "ufc3_mod_positions_v1"));
+        hands_ = reinterpret_cast<Ufc3HandsFnV1>(GetProcAddress(handle, "ufc3_mod_hands_v1"));
       }
     }
     if (settings) {
@@ -213,6 +215,10 @@ class Loader {
   bool Positions(const Ufc3FrameV1& frame, const Ufc3PositionsV1& coords) {
     return positions_ && positions_(&frame,&coords) == 1;
   }
+  bool WantsHands() const { return hands_!=nullptr; }
+  bool Hands(const Ufc3FrameV1& frame,uint32_t side,int facing,const Ufc3HandsV1* hands) {
+    return hands_ && hands_(&frame,side,facing,hands)==1;
+  }
   bool Round(uint32_t n, uint32_t phase) {
     return round_ && round_(n,phase) == 1;
   }
@@ -249,6 +255,7 @@ class Loader {
     applied_ = nullptr;
     round_ = nullptr;
     positions_ = nullptr;
+    hands_ = nullptr;
   }
 };
 
@@ -319,11 +326,18 @@ inline std::optional<int16_t> StickX(Ufc3CpuInputV1 input, float facing) {
   return int16_t(input.leftX * int(facing));
 }
 
-template<class Write, class Refresh>
-bool ApplyInput(const Ufc3FrameV1& frame, int corner, int id, float facing, Write write, Refresh refresh) {
+template<class Write, class Refresh, class Sample = std::nullptr_t>
+bool ApplyInput(const Ufc3FrameV1& frame, int corner, int id, float facing, Write write, Refresh refresh,
+                Sample sample = nullptr) {
   Ufc3CpuInputV2 proposed{};
   std::optional<int16_t> x;
   auto read = [&](const auto&, int side) {
+    if constexpr (!std::is_same_v<Sample,std::nullptr_t>) {
+      if (provider.WantsHands()) {
+        Ufc3HandsV1 pose{};
+        provider.Hands(frame,side,facing==1.f ? 1 : facing==-1.f ? -1 : 0,sample(side,pose) ? &pose : nullptr);
+      }
+    }
     if (provider.Propose(frame,side,proposed) != 1 || proposed.leftY == INT16_MIN) return 0;
     x = StickX({proposed.buttons,proposed.leftX},facing);
     return x ? 1 : 0;

@@ -32,6 +32,7 @@ inline uint32_t AnkleAddress(uint32_t pose,uint32_t count,uint32_t bone) {
   return pose+64*(bone-1)+48;
 }
 void ObserveEditor(uint8_t* base);
+bool BindActor(uint8_t* base,uint32_t ch,uint32_t id,FootActor& actor);
 void ObserveRoster(uint8_t* base,uint32_t serial);
 bool JointPosition(const FootActor&,unsigned joint,float out[3]);
 void SetFootRoster(const Ufc3RosterV1&,const FootActor*);

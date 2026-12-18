@@ -166,7 +166,23 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
     if (x) REX_STORE_U16(axes + 48, uint16_t(x));
     if (y) REX_STORE_U16(axes + 50, uint16_t(y));
   };
-  if (!ApplyInput(frame,corner,id,ufc3_rules::LF(base,brain+11964),write,refresh) &&
+  auto hands = [&](unsigned side,Ufc3HandsV1& pose) {
+#if defined(SVR_NATIVE_RENDERER)
+    using namespace bd::gpu;
+    static FootActor actors[2]{};
+    auto& actor=actors[side];
+    auto match=bound.load();
+    auto ch=match ? ufc3_direct::LiveCharacter(base,match,corner) : 0;
+    if (!ch || ch!=ai) return false;
+    if ((actor.instance!=ch || actor.id!=uint32_t(id)) && !BindActor(base,ch,id,actor)) return false;
+    constexpr unsigned left=std::size(anchors)-2;
+    static_assert(anchors[left].name=="Bip L Hand" && anchors[left+1].name=="Bip R Hand");
+    return JointPosition(actor,left,pose.left) && JointPosition(actor,left+1,pose.right);
+#else
+    return false;
+#endif
+  };
+  if (!ApplyInput(frame,corner,id,ufc3_rules::LF(base,brain+11964),write,refresh,hands) &&
       Neutral(frame,corner,id,refresh)) write(0,0,0);
 }
 

@@ -107,6 +107,21 @@ void ObserveEditor(uint8_t* base) {
   }
 }
 
+bool BindActor(uint8_t* base,uint32_t ch,uint32_t id,FootActor& actor) {
+  auto count=L32(base,ch+188), names=L32(base,ch+184), pose=L32(base,ch+180);
+  if(!count || count>512 || !Range(base,names,80*count) || !Range(base,pose,64*count)) {
+    return false;
+  }
+  actor={id,ch};
+  for(unsigned j=0;j<count;j++) {
+    auto s=reinterpret_cast<const char*>(base+names+j*80);
+    std::string_view name(s,strnlen(s,16));
+    for(unsigned k=0;k<std::size(anchors);k++)
+      if(name==anchors[k].name) actor.bone[k]=j+1;
+  }
+  return true;
+}
+
 void ObserveRoster(uint8_t* base,uint32_t serial) {
   static uint32_t previous;
   FootActor actors[2]{};
@@ -141,18 +156,8 @@ void ObserveRoster(uint8_t* base,uint32_t serial) {
     auto side=1-role;
     auto ch=sample.fighter[side];
     auto id=L32(base,ch+1644)/100;
-    auto count=L32(base,ch+188), names=L32(base,ch+184), pose=L32(base,ch+180);
     if(!id || id!=L32(base,ufc3_quick::kSettings+side*ufc3_quick::kCorner)/100 ||
-       count>512 || !Range(base,names,80*count) || !Range(base,pose,64*count)) {
-      return;
-    }
-    actors[role]={id,ch};
-    for(unsigned j=0;j<count;j++) {
-      auto s=reinterpret_cast<const char*>(base+names+j*80);
-      std::string_view name(s,strnlen(s,16));
-      for(unsigned k=0;k<std::size(anchors);k++)
-        if(name==anchors[k].name) actors[role].bone[k]=j+1;
-    }
+       !BindActor(base,ch,id,actors[role])) return;
     if(!actors[role].bone[0] || !actors[role].bone[1]) return;
     ids[side]=id;
     instances[side]=ch;

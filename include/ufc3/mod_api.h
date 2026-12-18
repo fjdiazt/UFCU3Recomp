@@ -56,6 +56,11 @@ typedef struct Ufc3PositionsV1 {
 } Ufc3PositionsV1;
 typedef int32_t (__cdecl *Ufc3PositionsFnV1)(const Ufc3FrameV1*, const Ufc3PositionsV1*);
 
+// Optional ufc3_mod_hands_v1 before input. Borrowed hand joints, or null if unavailable.
+// Facing is the sign of the stick direction toward the opponent, 0 if unknown.
+typedef struct Ufc3HandsV1 { float left[3], right[3]; } Ufc3HandsV1;
+typedef int32_t (__cdecl *Ufc3HandsFnV1)(const Ufc3FrameV1*, uint32_t side, int32_t facing, const Ufc3HandsV1*);
+
 // round_v1(0,0) returns 1 to request multi-round sampling. Subsequent rounds start at 1.
 enum { UFC3_ROUND_LIVE = 1, UFC3_ROUND_PAUSED, UFC3_ROUND_BREAK, UFC3_ROUND_FINISHED };
 typedef int32_t (__cdecl *Ufc3RoundV1)(uint32_t round, uint32_t phase);
