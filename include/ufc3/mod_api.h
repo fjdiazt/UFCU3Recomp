@@ -49,6 +49,13 @@ typedef struct Ufc3CpuInputV2 {
 } Ufc3CpuInputV2;
 typedef int32_t (__cdecl *Ufc3InputV2)(const Ufc3FrameV1*, uint32_t, Ufc3CpuInputV2*);
 typedef void (__cdecl *Ufc3AppliedV2)(const Ufc3FrameV1*, uint32_t, const Ufc3CpuInputV2*);
+// Optional ufc3_mod_positions_v1. Borrowed world coordinates in frame order.
+typedef struct Ufc3PositionsV1 {
+  uint32_t pride;
+  float x[2], z[2];
+} Ufc3PositionsV1;
+typedef int32_t (__cdecl *Ufc3PositionsFnV1)(const Ufc3FrameV1*, const Ufc3PositionsV1*);
+
 // round_v1(0,0) returns 1 to request multi-round sampling. Subsequent rounds start at 1.
 enum { UFC3_ROUND_LIVE = 1, UFC3_ROUND_PAUSED, UFC3_ROUND_BREAK, UFC3_ROUND_FINISHED };
 typedef int32_t (__cdecl *Ufc3RoundV1)(uint32_t round, uint32_t phase);

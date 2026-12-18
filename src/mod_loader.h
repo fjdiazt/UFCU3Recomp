@@ -56,6 +56,7 @@ class Loader {
   Ufc3InputV2 axes_{};
   Ufc3AppliedV2 applied_{};
   Ufc3RoundV1 round_{};
+  Ufc3PositionsFnV1 positions_{};
   std::atomic<bool> ai_ready_{false};
   std::mutex ai_guard_;
   std::atomic<bool> ready_{false};
@@ -148,6 +149,7 @@ class Loader {
         axes_ = reinterpret_cast<Ufc3InputV2>(GetProcAddress(handle, "ufc3_mod_input_v2"));
         applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
         round_ = reinterpret_cast<Ufc3RoundV1>(GetProcAddress(handle, "ufc3_mod_round_v1"));
+        positions_ = reinterpret_cast<Ufc3PositionsFnV1>(GetProcAddress(handle, "ufc3_mod_positions_v1"));
       }
     }
     if (settings) {
@@ -208,6 +210,9 @@ class Loader {
   void Applied(const Ufc3FrameV1& frame, int side, const Ufc3CpuInputV2& out) {
     if (axes_ && applied_) applied_(&frame,side,&out);
   }
+  bool Positions(const Ufc3FrameV1& frame, const Ufc3PositionsV1& coords) {
+    return positions_ && positions_(&frame,&coords) == 1;
+  }
   bool Round(uint32_t n, uint32_t phase) {
     return round_ && round_(n,phase) == 1;
   }
@@ -243,6 +248,7 @@ class Loader {
     axes_ = nullptr;
     applied_ = nullptr;
     round_ = nullptr;
+    positions_ = nullptr;
   }
 };
 

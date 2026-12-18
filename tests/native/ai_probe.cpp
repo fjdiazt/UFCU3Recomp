@@ -19,6 +19,9 @@ extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_input_v1(const Ufc3Fra
 }
 #ifdef PROBE_V2
 static int applied;
+extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_positions_v1(const Ufc3FrameV1* f,const Ufc3PositionsV1* p) {
+  return f->generation==7 && p->pride && p->x[0]==-250 && p->z[1]==249;
+}
 extern "C" __declspec(dllexport) int __cdecl Applied() { return applied; }
 extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_input_v2(const Ufc3FrameV1*, uint32_t side, Ufc3CpuInputV2* out) {
   if (!side) *out = {2048,-12000,30000};

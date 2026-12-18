@@ -16,6 +16,10 @@ static void test_round_clock() {
 
 static void test_applied(HMODULE ref, Ufc3FrameV1 frame) {
   auto count = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "Applied"));
+  Ufc3PositionsV1 positions{1,{-250.f,250.f},{-249.f,249.f}};
+  assert(provider.VisitAi([&](const auto&){
+    return provider.Positions(frame,positions)==bool(count);
+  }));
   Ufc3CpuInputV2 out{};
   auto write = [&](uint32_t b,int16_t x,int16_t y) {
     if (count) assert(count() == 0);

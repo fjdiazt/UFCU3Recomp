@@ -126,16 +126,25 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, bool publish = false) {
       return f;
     }
   }
+  Ufc3PositionsV1 coords{uint32_t(ufc3_direct::spec.pride)};
   for (int i : {0, 1}) {
     int c = 1 - i;
     auto ch = ufc3_direct::LiveCharacter(base, m, c);
     if (!ch) return f;
+    if (extended && publish) {
+      coords.x[i] = LF(base,ch+80);
+      coords.z[i] = LF(base,ch+88);
+    }
     int id = i ? ufc3_direct::spec.red : ufc3_direct::spec.blue;
     f.fighters[i] = {id, YcPos(base, ch), aa::CpuCorner(base, c)};
     if (YcGroundSide(base, ch) != -1) f.linked = 1;
   }
   f.phase = L32(base, m + 712) ? UFC3_PAUSED : UFC3_LIVE;
-  if (extended && publish) lastLive = f;
+  if (extended && publish) {
+    lastLive = f;
+    if (f.phase == UFC3_LIVE && f.fighters[0].cpu && f.fighters[1].cpu)
+      provider.Positions(f,coords);
+  }
   return f;
 }
 
