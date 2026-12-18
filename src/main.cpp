@@ -92,6 +92,7 @@ static Ufc3FrameV1 lastLive;
 
 struct SampledFighters {
   uint32_t match{}, address[2]{};
+  bool transient{};
 };
 
 static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
@@ -106,6 +107,7 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
   auto round = L32(base,m+732)+1;
   std::scoped_lock lock(clockLock);
   bool extended = publish ? provider.Round(0,0) : clockState.match == generation;
+  if (publish) publish->transient = extended;
   if (!extended && (phase != -1 || round != 1)) return f;
   auto tick = LF(base, m + 15832);
   if (!std::isfinite(tick) || tick < 0 || tick > 10000000) return f;
@@ -115,6 +117,11 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
         ? UFC3_ROUND_FINISHED : phase != -1 ? UFC3_ROUND_BREAK :
           L32(base,m+712) ? UFC3_ROUND_PAUSED : UFC3_ROUND_LIVE;
     if (!publish && (round != clockState.round || state != clockState.state)) return f;
+    if (publish && clockState.rematch(f.generation,round,f.tick,state)) {
+      f.generation = ++generation;
+      BeginMatch();
+      REXLOG_INFO("[direct] rematch generation {}", f.generation);
+    }
     auto next = clockState;
     auto active = next.update(generation,round,f.tick,state);
     if (!active) return f;
@@ -128,6 +135,7 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
       f = lastLive;
       f.tick = *active;
       f.phase = state == UFC3_ROUND_BREAK ? UFC3_PAUSED : UFC3_ENDED;
+      if (publish) publish->transient = false;
       return f;
     }
   }
@@ -200,7 +208,11 @@ void Frame(uint8_t* base) {
   provider.VisitAi([&](const auto& api) {
     SampledFighters sampled;
     auto f = SampleAi(base, &sampled);
-    if (f.phase == UFC3_ENDED) bound = 0;
+    // A transient missing sample also has phase zero. Only a real result ends the binding.
+    if (f.phase == UFC3_ENDED) {
+      if (sampled.transient) return true;
+      bound = 0;
+    }
     if (f.phase != UFC3_LIVE) {
       api.on_frame(&f);
       return true;
@@ -234,6 +246,18 @@ void Frame(uint8_t* base) {
     }
 #endif
     api.on_frame(&f);
+    const bool allowed = current() && f.tick > 0 && f.fighters[0].cpu && f.fighters[1].cpu &&
+        !ufc3_direct::spec.practice && ufc3_titles::GameMode(base) == ufc3_titles::kModeExhibition &&
+        !aa::R32(base,match+696) && !aa::R32(base,match+700) && !aa::R32(base,match+760);
+    if (provider.Rematch(f.generation,allowed) && rex::cvar::GetFlagByName("ufc3_online_mode") != "true") {
+      // Same selection as sub_82CE8B40 at 82CE9758. The game owns teardown and setup.
+      constexpr uint32_t result = 0x83541EAC;
+      base[result+22] = 1;
+      ufc3_quick::S16(base,result+14,0xFFFF);
+      base[result+16] = 0xFF;
+      ufc3_quick::S32(base,match+696,1);
+      REXLOG_INFO("[direct] rematch requested {} tick {}", f.generation, f.tick);
+    }
     return true;
   });
 }

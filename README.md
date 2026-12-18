@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- AI mods can request a rematch during offline direct CPU Exhibition. The next fight gets a fresh generation in the same game process.
+
 - AI mods reuse each fighter’s validated memory range during a frame. Reading stamina still returns fresh values for both fighters.
 
 - Offline direct recordings now include controller polls, per-update fighter input, transition results and scoring events. Animation events share the fight clock.

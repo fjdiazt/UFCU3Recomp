@@ -57,6 +57,7 @@ class Loader {
   Ufc3InputV2 axes_{};
   Ufc3AppliedV2 applied_{};
   Ufc3RoundV1 round_{};
+  Ufc3RematchV1 rematch_{};
   Ufc3PositionsFnV1 positions_{};
   Ufc3HandsFnV1 hands_{};
   std::atomic<bool> ai_ready_{false};
@@ -152,6 +153,7 @@ class Loader {
         applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
         if (auto bindReads = reinterpret_cast<Ufc3BindReadsV1>(GetProcAddress(handle, "ufc3_mod_reads_v1")))
           bindReads(&reads);
+        rematch_ = reinterpret_cast<Ufc3RematchV1>(GetProcAddress(handle, "ufc3_mod_rematch_v1"));
         round_ = reinterpret_cast<Ufc3RoundV1>(GetProcAddress(handle, "ufc3_mod_round_v1"));
         positions_ = reinterpret_cast<Ufc3PositionsFnV1>(GetProcAddress(handle, "ufc3_mod_positions_v1"));
         hands_ = reinterpret_cast<Ufc3HandsFnV1>(GetProcAddress(handle, "ufc3_mod_hands_v1"));
@@ -222,6 +224,9 @@ class Loader {
   bool Hands(const Ufc3FrameV1& frame,uint32_t side,int facing,const Ufc3HandsV1* hands) {
     return hands_ && hands_(&frame,side,facing,hands)==1;
   }
+  bool Rematch(uint64_t id, bool allowed) {
+    return rematch_ && rematch_(id,allowed)==1 && allowed;
+  }
   bool Round(uint32_t n, uint32_t phase) {
     return round_ && round_(n,phase) == 1;
   }
@@ -257,6 +262,7 @@ class Loader {
     axes_ = nullptr;
     applied_ = nullptr;
     round_ = nullptr;
+    rematch_ = nullptr;
     positions_ = nullptr;
     hands_ = nullptr;
   }
@@ -265,6 +271,11 @@ class Loader {
 struct RoundClock {
   uint64_t match{}, raw{}, active{};
   uint32_t round{}, state{};
+
+  bool rematch(uint64_t id, uint32_t n, uint64_t t, uint32_t phase) const {
+    return id && match == id && n == 1 && phase == UFC3_ROUND_LIVE &&
+           t == 0 && (round > 1 || raw > 0);
+  }
 
   std::optional<uint64_t> update(uint64_t id, uint32_t n, uint64_t t, uint32_t phase) {
     if (!id || !n) return {};
@@ -287,7 +298,7 @@ struct RoundClock {
 
 inline Loader provider;
 inline std::atomic<uint32_t> bound{};
-inline uint64_t generation;
+inline std::atomic<uint64_t> generation{};
 void Frame(uint8_t* base);
 inline bool GeneratorInput(uint32_t lr, uint32_t stack, uint32_t buttons, uint32_t axes) {
   return lr == 0x82BC130C && buttons == stack + 80 && axes == stack + 112;

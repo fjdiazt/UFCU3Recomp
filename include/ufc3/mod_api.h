@@ -70,6 +70,8 @@ typedef int32_t (__cdecl *Ufc3HandsFnV1)(const Ufc3FrameV1*, uint32_t side, int3
 
 // round_v1(0,0) returns 1 to request multi-round sampling. Subsequent rounds start at 1.
 enum { UFC3_ROUND_LIVE = 1, UFC3_ROUND_PAUSED, UFC3_ROUND_BREAK, UFC3_ROUND_FINISHED };
+// Optional export polled after a live AI frame. Return 1 once to request an offline CPU rematch.
+typedef int32_t (__cdecl *Ufc3RematchV1)(uint64_t generation, int32_t allowed);
 typedef int32_t (__cdecl *Ufc3RoundV1)(uint32_t round, uint32_t phase);
 
 // Borrowed for the duration of a callback. No exceptions across the boundary.

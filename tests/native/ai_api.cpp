@@ -12,6 +12,13 @@ static void test_round_clock() {
   assert(clock.update(7,2,2,UFC3_ROUND_PAUSED) == 201);
   assert(!clock.update(7,2,0,UFC3_ROUND_LIVE));
   assert(!clock.update(7,4,0,UFC3_ROUND_LIVE));
+  assert(!clock.rematch(7,2,0,UFC3_ROUND_LIVE));
+  assert(clock.rematch(7,1,0,UFC3_ROUND_LIVE));
+  RoundClock first{7,337,337,1,UFC3_ROUND_LIVE};
+  assert(first.rematch(7,1,0,UFC3_ROUND_LIVE));
+  assert(!first.rematch(7,1,336,UFC3_ROUND_LIVE));
+  assert(!first.rematch(7,1,0,UFC3_ROUND_PAUSED));
+  assert(!first.rematch(8,1,0,UFC3_ROUND_LIVE));
 }
 
 static void test_applied(HMODULE ref, Ufc3FrameV1 frame) {
@@ -84,6 +91,9 @@ int wmain(int argc, wchar_t** argv) {
   test_applied(ref,frame);
   auto read = reinterpret_cast<int(__cdecl*)()>(GetProcAddress(ref, "CanRead"));
   assert(bool(read)==bool(GetProcAddress(ref,"Applied")));
+  assert(!provider.Rematch(7,false));
+  assert(provider.Rematch(7,true)==bool(read));
+  assert(!provider.Rematch(8,true));
   if (read) {
     assert(!read());
     {

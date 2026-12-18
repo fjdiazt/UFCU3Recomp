@@ -18,6 +18,9 @@ extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_input_v1(const Ufc3Fra
   return 1;
 }
 #ifdef PROBE_V2
+extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_rematch_v1(uint64_t generation, int32_t allowed) {
+  return generation == 7 && allowed;
+}
 static int applied;
 static Ufc3ReadsV1 reader{};
 extern "C" __declspec(dllexport) void __cdecl ufc3_mod_reads_v1(const Ufc3ReadsV1* r) {
