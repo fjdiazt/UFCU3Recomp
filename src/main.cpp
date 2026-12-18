@@ -90,11 +90,16 @@ static RoundClock clockState;
 static std::mutex clockLock;
 static Ufc3FrameV1 lastLive;
 
-static Ufc3FrameV1 SampleAi(uint8_t* base, bool publish = false) {
+struct SampledFighters {
+  uint32_t match{}, address[2]{};
+};
+
+static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
   using namespace ufc3_rules;
   Ufc3FrameV1 f{};
   auto m = bound.load();
   if (!m) return f;
+  if (publish) publish->match = m;
   f.generation = generation;
   if (aa::R32(base, 0x83574A08) != m || !ufc3_quick::Readable(base, m, 15836)) return f;
   auto phase = int32_t(L32(base,m+15632));
@@ -131,6 +136,7 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, bool publish = false) {
     int c = 1 - i;
     auto ch = ufc3_direct::LiveCharacter(base, m, c);
     if (!ch) return f;
+    if (publish) publish->address[i] = ch;
     if (extended && publish) {
       coords.x[i] = LF(base,ch+80);
       coords.z[i] = LF(base,ch+88);
@@ -192,23 +198,27 @@ inline SampleData Decode(uint8_t*);
 void Frame(uint8_t* base) {
   if (!Enabled() || !bound) return;
   provider.VisitAi([&](const auto& api) {
-    auto f = SampleAi(base,true);
+    SampledFighters sampled;
+    auto f = SampleAi(base, &sampled);
     if (f.phase == UFC3_ENDED) bound = 0;
     if (f.phase != UFC3_LIVE) {
       api.on_frame(&f);
       return true;
     }
-    const auto match=bound.load();
+    const auto match=sampled.match;
     auto current=[&] {
       return match && bound==match && generation==f.generation &&
              aa::R32(base,0x83574A08)==match;
     };
-    ReadScope scope([&](int side) {
-      return current() ? ufc3_direct::LiveCharacter(base,match,1-side) : 0u;
-    }, [&](uint32_t a) -> const uint8_t* {
+    ReadScope scope(ufc3_direct::kLiveCharacterBytes, [&](int side) {
+      const auto ch = sampled.address[side];
+      return current() && ufc3_rules::YcChar(base, match, 1-side) == ch ? ch : 0u;
+    }, [&](uint32_t a, bool covered) -> const uint8_t* {
       if (!current() || a<0x10000 || !ufc3_quick::GuestPagesReadable(a,4)) return nullptr;
-      MEMORY_BASIC_INFORMATION mi{};
       auto p=base+a;
+      // LiveCharacter checked this region for this callback. Keep the guest page check above.
+      if (covered) return p;
+      MEMORY_BASIC_INFORMATION mi{};
       if (!VirtualQuery(p,&mi,sizeof mi) || mi.State!=MEM_COMMIT ||
           (mi.Protect & (PAGE_GUARD|PAGE_NOACCESS)) ||
           static_cast<uint8_t*>(mi.BaseAddress)+mi.RegionSize < p+4) return nullptr;

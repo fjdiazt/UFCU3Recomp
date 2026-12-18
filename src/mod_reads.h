@@ -5,11 +5,13 @@
 namespace ufc3_mod {
 struct ReadScope {
   using Character = std::function<uint32_t(int)>;
-  using MapWord = std::function<const uint8_t*(uint32_t)>;
+  using MapWord = std::function<const uint8_t*(uint32_t, bool)>;
+  uint32_t fighterBytes;
   Character character;
   MapWord map;
   static inline thread_local ReadScope* current{};
-  ReadScope(Character c, MapWord m) : character(std::move(c)), map(std::move(m)) { current=this; }
+  ReadScope(uint32_t bytes, Character c, MapWord m)
+      : fighterBytes(bytes), character(std::move(c)), map(std::move(m)) { current=this; }
   ~ReadScope() { current=nullptr; }
 };
 
@@ -25,7 +27,8 @@ inline int32_t __cdecl ReadWord(int32_t side, uint32_t offset, uint32_t* out) {
     address+=ch;
   }
   if (address+3>UINT32_MAX) return 0;
-  auto p=frame->map(uint32_t(address));
+  const bool covered = side != -1 && uint64_t(offset) + sizeof(uint32_t) <= frame->fighterBytes;
+  auto p=frame->map(uint32_t(address), covered);
   if (!p) return 0;
   *out=(uint32_t(p[0])<<24) | (uint32_t(p[1])<<16) | (p[2]<<8) | p[3];
   return 1;

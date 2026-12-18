@@ -218,9 +218,10 @@ inline void TitleSwap(int red, int blue) {
   if (state == State::Loading && !spec.practice && spec.red == red && spec.blue == blue) spec.SwapCorners();
 }
 
+inline constexpr uint32_t kLiveCharacterBytes = 27748;
 inline uint32_t LiveCharacter(uint8_t* base, uint32_t match, int corner) {
   const auto ch = ufc3_rules::YcChar(base, match, corner);
-  if (!ufc3_ai_act::Ptr(ch) || !ufc3_quick::Readable(base, ch, 27748)) return 0;
+  if (!ufc3_ai_act::Ptr(ch) || !ufc3_quick::Readable(base, ch, kLiveCharacterBytes)) return 0;
   return int(L32(base, ch + 1644) / 100) == (corner ? spec.blue : spec.red) ? ch : 0;
 }
 

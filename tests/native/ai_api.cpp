@@ -87,7 +87,7 @@ int wmain(int argc, wchar_t** argv) {
   if (read) {
     assert(!read());
     {
-      ReadScope scope([](int){return 1u;},[](uint32_t){return reinterpret_cast<const uint8_t*>("word");});
+      ReadScope scope(0, [](int){return 1u;},[](uint32_t, bool){return reinterpret_cast<const uint8_t*>("word");});
       assert(read()==1);
     }
     assert(!read());

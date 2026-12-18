@@ -2,6 +2,8 @@
 
 ## Fork changelog
 
+- AI mods reuse each fighter’s validated memory range during a frame. Reading stamina still returns fresh values for both fighters.
+
 - Offline direct recordings now include controller polls, per-update fighter input, transition results and scoring events. Animation events share the fight clock.
 
 - Offline Practice now applies saved fighter proportions to both fighters. Exhibition-only cheats stay inactive in Practice.
