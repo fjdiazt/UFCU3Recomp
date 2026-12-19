@@ -68,6 +68,13 @@ typedef int32_t (__cdecl *Ufc3PositionsFnV1)(const Ufc3FrameV1*, const Ufc3Posit
 typedef struct Ufc3HandsV1 { float left[3], right[3]; } Ufc3HandsV1;
 typedef int32_t (__cdecl *Ufc3HandsFnV1)(const Ufc3FrameV1*, uint32_t side, int32_t facing, const Ufc3HandsV1*);
 
+// Optional ufc3_mod_debug_reset_v1, serialized with AI callbacks in debug Exhibition.
+// Only POLL accepts a command. Completion requires a later verified placement.
+enum { UFC3_RESET_POLL, UFC3_RESET_RELEASED, UFC3_RESET_PLACED, UFC3_RESET_VERIFIED, UFC3_RESET_FAILED };
+enum { UFC3_RESET_NONE, UFC3_RESET_RELEASE, UFC3_RESET_CENTER, UFC3_RESET_CORNERS,
+       UFC3_RESET_CHECK_CENTER, UFC3_RESET_CHECK_CORNERS };
+typedef int32_t (__cdecl *Ufc3DebugResetV1)(const Ufc3FrameV1*, int32_t event);
+
 // round_v1(0,0) returns 1 to request multi-round sampling. Subsequent rounds start at 1.
 enum { UFC3_ROUND_LIVE = 1, UFC3_ROUND_PAUSED, UFC3_ROUND_BREAK, UFC3_ROUND_FINISHED };
 // Optional export polled after a live AI frame. Return 1 once to request an offline CPU rematch.

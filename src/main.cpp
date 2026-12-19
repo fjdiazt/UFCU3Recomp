@@ -162,6 +162,72 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
   return f;
 }
 
+// Called on the referee thread so the game can release both sides of a grapple together.
+void DebugReset(PPCContext& call, uint8_t* base) {
+  if (!Enabled() || !bound || ufc3_direct::spec.practice) return;
+  provider.VisitAi([&](const auto&) {
+    const auto callback = provider.DebugReset();
+    if (!callback) return false;
+    const auto f = SampleAi(base);
+    const auto match = bound.load();
+    if (f.phase != UFC3_LIVE || !f.tick || !f.fighters[0].cpu || !f.fighters[1].cpu ||
+        !match || aa::R32(base,0x83574A08) != match || ufc3_titles::GameMode(base) != ufc3_titles::kModeExhibition ||
+        aa::R32(base,match+696) || aa::R32(base,match+700) || aa::R32(base,match+760) ||
+        rex::cvar::GetFlagByName("ufc3_online_mode") == "true") return false;
+    const auto op = callback(&f,UFC3_RESET_POLL);
+    if (op == UFC3_RESET_NONE) return true;
+    const auto blue = ufc3_direct::LiveCharacter(base,match,1), red = ufc3_direct::LiveCharacter(base,match,0);
+    if (!blue || !red || blue == red) return false;
+    if (op == UFC3_RESET_RELEASE) {
+      const auto paired = [](int p) { return p >= 100 && p <= 253; };
+      if (!f.linked || !paired(f.fighters[0].position) || !paired(f.fighters[1].position)) return false;
+      const auto manager = call.r3.u32;
+      if (!aa::R32(base,manager) || ufc3_rules::StandupsOff()) return false;
+      // The stock timer consumes +48 as a one-shot break request. Let its normal
+      // state machine classify the pair, animate the break and clear both links.
+      const auto count = aa::R32(base,manager+56);
+      const auto pending = aa::R32(base,manager+48);
+      ufc3_quick::S32(base,manager+48,1);
+      call.f1.f64 = 0;
+      __imp__sub_82CE6650(call,base);
+      if (aa::R32(base,manager+56) == count) {
+        ufc3_quick::S32(base,manager+48,pending);
+        return false;
+      }
+      REXLOG_INFO("[debug-reset] release tick {} positions {} {}",f.tick,f.fighters[0].position,f.fighters[1].position);
+      callback(&f,UFC3_RESET_RELEASED);
+      return true;
+    }
+    const bool placeNow = op == UFC3_RESET_CENTER || op == UFC3_RESET_CORNERS;
+    const auto standing = [placeNow](int p) { return unsigned(p)<=1 || (placeNow && p==51); };
+    if (f.linked || !standing(f.fighters[0].position) || !standing(f.fighters[1].position)) return false;
+    const bool corners = op == UFC3_RESET_CORNERS || op == UFC3_RESET_CHECK_CORNERS;
+    const bool pride = ufc3_direct::spec.pride;
+    const float x = pride ? (corners ? -250.f : -90.f) : (corners ? 350.f : 90.f);
+    const float z = pride && corners ? -250.f : 0.f;
+    if (op == UFC3_RESET_CHECK_CENTER || op == UFC3_RESET_CHECK_CORNERS) {
+      auto nearTarget = [&](uint32_t ch, float sign) {
+        return std::abs(ufc3_rules::LF(base,ch+80)-sign*x)<=5.f && std::abs(ufc3_rules::LF(base,ch+88)-sign*z)<=5.f;
+      };
+      const bool ok = nearTarget(blue,1) && nearTarget(red,-1);
+      REXLOG_INFO("[debug-reset] verify tick {} pair ({},{}) ({},{}) ok {}",f.tick,ufc3_rules::LF(base,blue+80),
+                  ufc3_rules::LF(base,blue+88),ufc3_rules::LF(base,red+80),ufc3_rules::LF(base,red+88),ok);
+      callback(&f,ok ? UFC3_RESET_VERIFIED : UFC3_RESET_FAILED);
+      return ok;
+    }
+    if (!placeNow) return false;
+    auto place = [&](uint32_t ch, float sign) {
+      ufc3_quick::S32(base,ch+80,std::bit_cast<uint32_t>(sign*x));
+      ufc3_quick::S32(base,ch+88,std::bit_cast<uint32_t>(sign*z));
+    };
+    place(blue,1);
+    place(red,-1);
+    REXLOG_INFO("[debug-reset] place tick {} blue ({},{}) red ({},{})",f.tick,x,z,-x,-z);
+    callback(&f,UFC3_RESET_PLACED);
+    return true;
+  });
+}
+
 void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) {
   if (!Enabled() || !bound || !aa::Ptr(brain)) return;
   auto ai = aa::R32(base, brain + 1984);

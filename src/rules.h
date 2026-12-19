@@ -764,9 +764,17 @@ inline void StallTimerStep(PPCContext& ctx, uint8_t* base) {
   w.on = on;
 }
 }  // namespace ufc3_rules
+REXCVAR_DEFINE_BOOL(ufc3_debug_reset, false, "ufc3", "Debug only: allow paired resets in offline direct CPU Exhibition");
+namespace ufc3_mod { void DebugReset(PPCContext&, uint8_t*); }
 extern "C" REX_FUNC(sub_82CE6650) {
   ufc3_sliders::SkipCount(0x82CE6650);
+  const auto manager = ctx.r3.u32;
   ufc3_rules::StallTimerStep(ctx, base);
+  if (REXCVAR_GET(ufc3_debug_reset)) {
+    PPCContext call = ctx;
+    call.r3.u64 = manager;
+    ufc3_mod::DebugReset(call, base);
+  }
 }
 
 extern "C" REX_FUNC(sub_82C28058) {
