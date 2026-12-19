@@ -26,6 +26,7 @@ inline void ConfigureFonts(ImFontAtlas* atlas);  // src/pride_matchup.h
 #include <cstdlib>
 #include "gpu/device.h"
 #include "gpu/imgui_overlay_drawer.h"
+#include "native/ufc_resources.h"
 #include "native/ufc_settings_menu.h"
 #include "native/renderer_fail.h"
 void SvrInstallCrashTrace(const char* trace_dir);  // src/native/crash_trace.cpp
@@ -425,7 +426,12 @@ class Ufc3App : public rex::ReXApp {
   // F4 / pad Back + Start: our settings menu instead of the SDK's, whose SaveConfig rewrote ufc3.toml
   // (src/native/ufc_settings_menu.cpp). Runs after the SDK set its bind and pad hook. Emulated keeps the SDK menu.
   void OnPostSetup() override {
-    if (g_ufc3_native) ufc3_settings_menu::Install(window());
+    if (!g_ufc3_native) return;
+    SetGuestFrameStats([] {
+      const double fps = bd::gpu::SvrFrameRate();
+      return rex::ui::FrameStats{fps > 0 ? 1000.0 / fps : 0, fps, bd::gpu::SvrFrameIndex() - 1};
+    });
+    ufc3_settings_menu::Install(window());
   }
   // Runs before the renderer is latched (fonts are set up with the overlays), so both renderers bake them;
   // only the native menu uses the settings fonts. The career cards (src/career_reveal.h) add theirs here too.

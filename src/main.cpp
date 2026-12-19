@@ -162,10 +162,81 @@ static Ufc3FrameV1 SampleAi(uint8_t* base, SampledFighters* publish = nullptr) {
   return f;
 }
 
+// Only the frame callback changes pad assignments, under the AI provider lock.
+// The referee and input paths still require an actual pair of CPUs.
+static void DebugControllers(PPCContext& ctx, uint8_t* base, const Ufc3FrameV1& f, uint32_t match) {
+  using namespace ufc3_direct;
+  static struct {
+    uint64_t generation;
+    uint32_t match, pad[2], fighter[2];
+  } saved{};
+  const auto callback = provider.DebugReset();
+  if (!saved.match && (!callback || !REXCVAR_GET(ufc3_debug_reset))) return;
+  const bool eligible = callback && REXCVAR_GET(ufc3_debug_reset) && !spec.practice &&
+      f.phase == UFC3_LIVE && f.tick && match && bound == match && aa::R32(base,0x83574A08) == match &&
+      ufc3_titles::GameMode(base) == ufc3_titles::kModeExhibition &&
+      !L32(base,match+696) && !L32(base,match+700) && !L32(base,match+760) &&
+      rex::cvar::GetFlagByName("ufc3_online_mode") != "true";
+  const auto op = eligible ? callback(&f,UFC3_RESET_CONTROL) : UFC3_RESET_NONE;
+  const bool requested = op == UFC3_RESET_BORROW || op == UFC3_RESET_RETURN_BLUE || op == UFC3_RESET_RETURN_RED;
+  const uint32_t corner[] = {kSettings+kCorner,kSettings};
+  const uint32_t pads[] = {L32(base,corner[0]+4),L32(base,corner[1]+4)};
+  if (!requested && !saved.match) return;
+  const bool current = match && aa::R32(base,0x83574A08)==match && generation==f.generation;
+  auto assign = [&](int side, uint32_t pad) {
+    const auto ch = current ? LiveCharacter(base,match,1-side) : 0;
+    if (!ch) return;
+    const auto input=L32(base,ch+17004);
+    if (!input) return;
+    S32(base,corner[side]+4,pad);
+    PPCContext call=ctx;
+    call.r4.u64=pad;
+    if (pad==UINT32_MAX) {
+      // Temporary CPU control (82B81A80) keeps the assigned pad at +1652.
+      // The controller screen's 82B466B8 still needs that player during the handoff.
+      S32(base,ch+1648,pad);
+      call.r3.u64=input;
+      __imp__sub_82C90408(call,base);
+      S32(base,ch+17000,1);
+    } else {
+      // Rebind the actual input generator as on the controller screen (8311B5F0).
+      call.r3.u64=ch;
+      __imp__sub_82B965C8(call,base);
+    }
+    PPCContext clear=ctx;
+    clear.r3.u64=input;
+    __imp__sub_82C90508(clear,base);
+    REXLOG_INFO("[debug-reset] p{} pad={} live={} assigned={} cpu={} tick={}",side+1,int32_t(pad),
+                int32_t(L32(base,ch+1648)),int32_t(L32(base,ch+1652)),L32(base,ch+17000),f.tick);
+  };
+  if (saved.match) {
+    if (requested && saved.match==match && saved.generation==f.generation &&
+        pads[0]==UINT32_MAX && pads[1]==UINT32_MAX) return;
+    // A manual reassignment wins. Never assign the same controller twice.
+    for (int i : {0,1}) {
+      if (saved.pad[i]!=UINT32_MAX && pads[i]==UINT32_MAX && pads[1-i]!=saved.pad[i] &&
+          L32(base,corner[i])==saved.fighter[i] && saved.match==match && saved.generation==f.generation)
+        assign(i,saved.pad[i]);
+    }
+    REXLOG_INFO("[debug-reset] restored pads blue={} red={} tick={}",
+                int32_t(L32(base,corner[0]+4)),int32_t(L32(base,corner[1]+4)),f.tick);
+    saved={};
+    return;
+  }
+  saved={f.generation,match,{pads[0],pads[1]},{L32(base,corner[0]),L32(base,corner[1])}};
+  if (pads[0]==UINT32_MAX && pads[1]==UINT32_MAX) {
+    if (op==UFC3_RESET_RETURN_BLUE || op==UFC3_RESET_RETURN_RED)
+      saved.pad[op==UFC3_RESET_RETURN_BLUE ? 0 : 1]=0;
+  } else {
+    for (int i : {0,1}) if (pads[i]!=UINT32_MAX) assign(i,UINT32_MAX);
+  }
+  REXLOG_INFO("[debug-reset] borrowed pads blue={} red={} tick={}",int32_t(pads[0]),int32_t(pads[1]),f.tick);
+}
+
 // Called on the referee thread so the game can release both sides of a grapple together.
-void DebugReset(PPCContext& call, uint8_t* base) {
-  if (!Enabled() || !bound || ufc3_direct::spec.practice) return;
-  provider.VisitAi([&](const auto&) {
+bool DebugReset(uint32_t manager, uint8_t* base, PPCContext* timer) {
+  if (!Enabled() || !bound || ufc3_direct::spec.practice) return false;
+  return provider.VisitAi([&](const auto&) {
     const auto callback = provider.DebugReset();
     if (!callback) return false;
     const auto f = SampleAi(base);
@@ -175,22 +246,30 @@ void DebugReset(PPCContext& call, uint8_t* base) {
         aa::R32(base,match+696) || aa::R32(base,match+700) || aa::R32(base,match+760) ||
         rex::cvar::GetFlagByName("ufc3_online_mode") == "true") return false;
     const auto op = callback(&f,UFC3_RESET_POLL);
-    if (op == UFC3_RESET_NONE) return true;
+    if (op == UFC3_RESET_NONE) return false;
     const auto blue = ufc3_direct::LiveCharacter(base,match,1), red = ufc3_direct::LiveCharacter(base,match,0);
     if (!blue || !red || blue == red) return false;
+    const bool guard = f.linked && f.fighters[0].position == 202 && f.fighters[1].position == 202;
+    if (!timer) {
+      return op == UFC3_RESET_FOLLOW_GUARD && guard && !ufc3_rules::StandupsOff() &&
+             guardRelease.generation == f.generation && guardRelease.match == match &&
+             guardRelease.blue == blue && guardRelease.red == red;
+    }
     if (op == UFC3_RESET_RELEASE) {
       const auto paired = [](int p) { return p >= 100 && p <= 253; };
       if (!f.linked || !paired(f.fighters[0].position) || !paired(f.fighters[1].position)) return false;
-      const auto manager = call.r3.u32;
       if (!aa::R32(base,manager) || ufc3_rules::StandupsOff()) return false;
       // The stock timer consumes +48 as a one-shot break request. Let its normal
       // state machine classify the pair, animate the break and clear both links.
       const auto count = aa::R32(base,manager+56);
       const auto pending = aa::R32(base,manager+48);
       ufc3_quick::S32(base,manager+48,1);
-      call.f1.f64 = 0;
-      __imp__sub_82CE6650(call,base);
+      if (guard) guardRelease = {f.generation,match,manager,blue,red,true};
+      timer->f1.f64 = 0;
+      __imp__sub_82CE6650(*timer,base);
+      guardRelease.issuing = false;
       if (aa::R32(base,manager+56) == count) {
+        guardRelease = {};
         ufc3_quick::S32(base,manager+48,pending);
         return false;
       }
@@ -240,11 +319,13 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
   };
   const auto frame = SampleAi(base);
   const int id = aa::FidOfAi(base, ai);
-  auto write = [&](uint32_t mask, int16_t x, int16_t y) {
+  auto write = [&](uint32_t mask, int16_t x, int16_t y, Ufc3RightStickV1 right = {}) {
     REX_STORE_U32(buttons, mask);
     std::memset(base + axes, 0, 72);
     if (x) REX_STORE_U16(axes + 48, uint16_t(x));
     if (y) REX_STORE_U16(axes + 50, uint16_t(y));
+    if (right.x) REX_STORE_U16(axes + 52, uint16_t(right.x));
+    if (right.y) REX_STORE_U16(axes + 54, uint16_t(right.y));
   };
   auto hands = [&](unsigned side,Ufc3HandsV1& pose) {
 #if defined(SVR_NATIVE_RENDERER)
@@ -269,7 +350,7 @@ void ClearInput(uint8_t* base, uint32_t brain, uint32_t buttons, uint32_t axes) 
 #ifdef UFC3_VERIFY_V3_READS
 inline SampleData Decode(uint8_t*);
 #endif
-void Frame(uint8_t* base) {
+void Frame(PPCContext& ctx, uint8_t* base) {
   if (!Enabled() || !bound) return;
   provider.VisitAi([&](const auto& api) {
     SampledFighters sampled;
@@ -281,6 +362,7 @@ void Frame(uint8_t* base) {
     }
     if (f.phase != UFC3_LIVE) {
       api.on_frame(&f);
+      DebugControllers(ctx,base,f,sampled.match);
       return true;
     }
     const auto match=sampled.match;
@@ -312,6 +394,7 @@ void Frame(uint8_t* base) {
     }
 #endif
     api.on_frame(&f);
+    DebugControllers(ctx,base,f,match);
     const bool allowed = current() && f.tick > 0 && f.fighters[0].cpu && f.fighters[1].cpu &&
         !ufc3_direct::spec.practice && ufc3_titles::GameMode(base) == ufc3_titles::kModeExhibition &&
         !aa::R32(base,match+696) && !aa::R32(base,match+700) && !aa::R32(base,match+760);

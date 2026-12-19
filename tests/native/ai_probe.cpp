@@ -38,6 +38,10 @@ extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_positions_v1(const Ufc
   return f->generation==7 && p->pride && p->x[0]==-250 && p->z[1]==249;
 }
 extern "C" __declspec(dllexport) int __cdecl Applied() { return applied; }
+extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_right_stick_v1(const Ufc3FrameV1*, uint32_t side, Ufc3RightStickV1* out) {
+  if (!side) out->y=-32767;
+  return 1;
+}
 extern "C" __declspec(dllexport) int32_t __cdecl ufc3_mod_input_v2(const Ufc3FrameV1*, uint32_t side, Ufc3CpuInputV2* out) {
   if (!side) *out = {2048,-12000,30000};
   return 1;

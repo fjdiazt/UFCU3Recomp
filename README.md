@@ -2,6 +2,12 @@
 
 ## Fork changelog
 
+- Offline direct Exhibition with `--ufc3_debug_reset=true` supports temporary CPU control for a requested reset. The game returns the controllers when the request ends.
+
+- CPU AI mods can supply right-stick input through the optional `ufc3_mod_right_stick_v1` callback. Existing v2 mods keep a neutral right stick.
+
+- **F3** always shows the native frame rate and frame time in the debug panel. **F4 → Graphics → Show FPS** independently toggles a compact upper-right meter. It stays visible with the menu closed, defaults to off and saves to `ufc3.toml`.
+
 - AI mods can request a rematch during offline direct CPU Exhibition. The next fight gets a fresh generation in the same game process.
 
 - AI mods reuse each fighter’s validated memory range during a frame. Reading stamina still returns fresh values for both fighters.

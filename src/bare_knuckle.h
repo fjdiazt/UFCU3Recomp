@@ -204,6 +204,7 @@ extern "C" REX_FUNC(sub_82763A48) {
 // Match-flow phase dispatcher (FINDINGS-post-ko-window.md): marks "in a match". Also drives the title result
 // write-back (titles.h).
 void ufc3_titles_OnMatchTick(uint8_t* base);
+namespace ufc3_mod { void Frame(PPCContext& ctx, uint8_t* base); }
 void ufc3_cutlook_OnMatchTick(PPCContext& ctx, uint8_t* base);  // cut_look.h: last fight's cuts gone before the bell
 void ufc3_legend_OnMatchTick(uint8_t* base);  // legend_fights.h: the legend fight's result card
 namespace ufc3_direct {
@@ -219,7 +220,7 @@ extern "C" REX_FUNC(sub_82CF1A18) {
   ufc3_legend_OnMatchTick(base);
   ufc3_cutlook_OnMatchTick(ctx, base);
   ufc3_direct::Observe(base);
-  ufc3_mod::Frame(base);
+  ufc3_mod::Frame(ctx,base);
 }
 
 // The glove function itself: remember which gear object it ran on.

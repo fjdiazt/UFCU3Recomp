@@ -56,6 +56,9 @@ typedef struct Ufc3CpuInputV2 {
 } Ufc3CpuInputV2;
 typedef int32_t (__cdecl *Ufc3InputV2)(const Ufc3FrameV1*, uint32_t, Ufc3CpuInputV2*);
 typedef void (__cdecl *Ufc3AppliedV2)(const Ufc3FrameV1*, uint32_t, const Ufc3CpuInputV2*);
+// Optional ufc3_mod_right_stick_v1 accompanies a v2 proposal. Both axes are screen-relative.
+typedef struct Ufc3RightStickV1 { int16_t x, y; } Ufc3RightStickV1;
+typedef int32_t (__cdecl *Ufc3RightStickFnV1)(const Ufc3FrameV1*, uint32_t, Ufc3RightStickV1*);
 // Optional ufc3_mod_positions_v1. Borrowed world coordinates in frame order.
 typedef struct Ufc3PositionsV1 {
   uint32_t pride;
@@ -70,9 +73,12 @@ typedef int32_t (__cdecl *Ufc3HandsFnV1)(const Ufc3FrameV1*, uint32_t side, int3
 
 // Optional ufc3_mod_debug_reset_v1, serialized with AI callbacks in debug Exhibition.
 // Only POLL accepts a command. Completion requires a later verified placement.
-enum { UFC3_RESET_POLL, UFC3_RESET_RELEASED, UFC3_RESET_PLACED, UFC3_RESET_VERIFIED, UFC3_RESET_FAILED };
+// CONTROL asks whether this explicit reset still needs temporary CPU ownership.
+enum { UFC3_RESET_POLL, UFC3_RESET_RELEASED, UFC3_RESET_PLACED, UFC3_RESET_VERIFIED, UFC3_RESET_FAILED,
+       UFC3_RESET_CONTROL };
 enum { UFC3_RESET_NONE, UFC3_RESET_RELEASE, UFC3_RESET_CENTER, UFC3_RESET_CORNERS,
-       UFC3_RESET_CHECK_CENTER, UFC3_RESET_CHECK_CORNERS };
+       UFC3_RESET_CHECK_CENTER, UFC3_RESET_CHECK_CORNERS, UFC3_RESET_FOLLOW_GUARD, UFC3_RESET_BORROW,
+       UFC3_RESET_RETURN_BLUE, UFC3_RESET_RETURN_RED };
 typedef int32_t (__cdecl *Ufc3DebugResetV1)(const Ufc3FrameV1*, int32_t event);
 
 // round_v1(0,0) returns 1 to request multi-round sampling. Subsequent rounds start at 1.

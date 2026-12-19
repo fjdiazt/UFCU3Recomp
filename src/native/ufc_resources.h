@@ -65,6 +65,8 @@ u32 SvrAutoRenderScale();
 void SvrNoteDraw(bool drawn);
 // Frames presented so far, plus 1 (never 0); per-frame mirror checks compare against it.
 u64 SvrFrameIndex();
+// Native presents per second over the last half-second sample.
+double SvrFrameRate();
 
 // Shaders and vertex declarations stay the game's own D3D objects; each one the game creates is
 // given a host counterpart (shared between objects with the same microcode / elements).

@@ -55,6 +55,7 @@ class Loader {
   std::atomic<bool> shapes_ready_{};
   Ufc3InputV1 input_{};
   Ufc3InputV2 axes_{};
+  Ufc3RightStickFnV1 right_{};
   Ufc3AppliedV2 applied_{};
   Ufc3RoundV1 round_{};
   Ufc3RematchV1 rematch_{};
@@ -151,6 +152,7 @@ class Loader {
       if (ai) {
         input_ = reinterpret_cast<Ufc3InputV1>(GetProcAddress(handle, "ufc3_mod_input_v1"));
         axes_ = reinterpret_cast<Ufc3InputV2>(GetProcAddress(handle, "ufc3_mod_input_v2"));
+        right_ = reinterpret_cast<Ufc3RightStickFnV1>(GetProcAddress(handle, "ufc3_mod_right_stick_v1"));
         applied_ = reinterpret_cast<Ufc3AppliedV2>(GetProcAddress(handle, "ufc3_mod_input_applied_v2"));
         if (auto bindReads = reinterpret_cast<Ufc3BindReadsV1>(GetProcAddress(handle, "ufc3_mod_reads_v1")))
           bindReads(&reads);
@@ -219,6 +221,9 @@ class Loader {
   void Applied(const Ufc3FrameV1& frame, int side, const Ufc3CpuInputV2& out) {
     if (axes_ && applied_) applied_(&frame,side,&out);
   }
+  bool RightStick(const Ufc3FrameV1& frame, int side, Ufc3RightStickV1& out) {
+    return !axes_ || !right_ || (right_(&frame,side,&out)==1 && out.x!=INT16_MIN && out.y!=INT16_MIN);
+  }
   bool Positions(const Ufc3FrameV1& frame, const Ufc3PositionsV1& coords) {
     return positions_ && positions_(&frame,&coords) == 1;
   }
@@ -263,6 +268,7 @@ class Loader {
     ai_ = {};
     input_ = nullptr;
     axes_ = nullptr;
+    right_ = nullptr;
     applied_ = nullptr;
     round_ = nullptr;
     rematch_ = nullptr;
@@ -303,7 +309,6 @@ struct RoundClock {
 inline Loader provider;
 inline std::atomic<uint32_t> bound{};
 inline std::atomic<uint64_t> generation{};
-void Frame(uint8_t* base);
 inline bool GeneratorInput(uint32_t lr, uint32_t stack, uint32_t buttons, uint32_t axes) {
   return lr == 0x82BC130C && buttons == stack + 80 && axes == stack + 112;
 }
@@ -352,6 +357,7 @@ template<class Write, class Refresh, class Sample = std::nullptr_t>
 bool ApplyInput(const Ufc3FrameV1& frame, int corner, int id, float facing, Write write, Refresh refresh,
                 Sample sample = nullptr) {
   Ufc3CpuInputV2 proposed{};
+  Ufc3RightStickV1 right{};
   std::optional<int16_t> x;
   auto read = [&](const auto&, int side) {
     if constexpr (!std::is_same_v<Sample,std::nullptr_t>) {
@@ -361,11 +367,12 @@ bool ApplyInput(const Ufc3FrameV1& frame, int corner, int id, float facing, Writ
       }
     }
     if (provider.Propose(frame,side,proposed) != 1 || proposed.leftY == INT16_MIN) return 0;
+    if (!provider.RightStick(frame,side,right)) return 0;
     x = StickX({proposed.buttons,proposed.leftX},facing);
     return x ? 1 : 0;
   };
   return Checked(frame,corner,id,read,refresh,false,[&] {
-    write(proposed.buttons,*x,proposed.leftY);
+    write(proposed.buttons,*x,proposed.leftY,right);
     provider.Applied(frame,Side(corner),proposed);
   });
 }

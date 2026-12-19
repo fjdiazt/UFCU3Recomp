@@ -25,9 +25,11 @@
 REXCVAR_DEFINE_BOOL(ufc3_skip_trace, false, "ufc3",
                     "Log pad button edges, cutscene script lists and functions that start being called (100 ms windows)");
 
-// Preserve the generated counter inside the CPU input hook in main.cpp.
+// Preserve the generated counters inside the CPU input and referee hooks.
 #define sub_82BAE458 counted_82BAE458
+#define sub_82CE5BD0 counted_82CE5BD0
 #include "skip_trace_calls.h"
+#undef sub_82CE5BD0
 #undef sub_82BAE458
 
 REX_EXTERN(__imp__sub_823C41F8);

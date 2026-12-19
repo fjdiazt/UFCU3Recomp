@@ -764,16 +764,41 @@ inline void StallTimerStep(PPCContext& ctx, uint8_t* base) {
   w.on = on;
 }
 }  // namespace ufc3_rules
-REXCVAR_DEFINE_BOOL(ufc3_debug_reset, false, "ufc3", "Debug only: allow paired resets in offline direct CPU Exhibition");
-namespace ufc3_mod { void DebugReset(PPCContext&, uint8_t*); }
+REXCVAR_DEFINE_BOOL(ufc3_debug_reset, false, "ufc3", "Debug only: allow paired resets and temporary CPU control in offline direct Exhibition");
+namespace ufc3_mod {
+struct GuardRelease {
+  uint64_t generation;
+  uint32_t match, manager, blue, red;
+  bool issuing;
+};
+inline thread_local GuardRelease guardRelease{};
+bool DebugReset(uint32_t manager, uint8_t* base, PPCContext* timer);
+}
+// Code 8 blocks closed guard both at timer acceptance and while the referee approaches.
+extern "C" REX_FUNC(sub_82CE5BD0) {
+  const auto manager = ctx.r3.u32;
+  const auto caller = ctx.lr;
+  counted_82CE5BD0(ctx, base);
+  auto& release = ufc3_mod::guardRelease;
+  if (!release.manager) return;
+  if (release.issuing) {
+    if (caller == 0x82CE6678 && manager == release.manager && ctx.r3.u32 == 8) ctx.r3.u64 = 0;
+  } else if (caller == 0x82CE6850) {
+    if (!REXCVAR_GET(ufc3_debug_reset) || manager != release.manager ||
+        !ufc3_mod::DebugReset(manager, base, nullptr)) release = {};
+    else if (ctx.r3.u32 == 8) ctx.r3.u64 = 0;
+  }
+}
 extern "C" REX_FUNC(sub_82CE6650) {
   ufc3_sliders::SkipCount(0x82CE6650);
+  // The ordinary stall timer resumes only after the previous referee sequence ends.
+  ufc3_mod::guardRelease = {};
   const auto manager = ctx.r3.u32;
   ufc3_rules::StallTimerStep(ctx, base);
   if (REXCVAR_GET(ufc3_debug_reset)) {
     PPCContext call = ctx;
     call.r3.u64 = manager;
-    ufc3_mod::DebugReset(call, base);
+    ufc3_mod::DebugReset(manager, base, &call);
   }
 }
 

@@ -874,6 +874,7 @@ void DrainMirrorFreesLocked() {
 }
 
 std::atomic<u64> g_frame{1};
+std::atomic<double> g_frame_rate{0};
 // NR-F1: texture mirror checks key on this instead of the frame. It advances once at least
 // ufc3_native_check_ms of real time has passed since the last advance, so at 60 fps it moves every
 // frame (as before) and at 120/240 every 2nd/3rd: the game rewrites textures at game speed, not at
@@ -1009,6 +1010,15 @@ void SvrOnFrame() {
   {
     static auto epoch_start = std::chrono::steady_clock::now();
     const auto now = std::chrono::steady_clock::now();
+    // ImGui captures can be replayed or skipped. Sample here for both FPS displays.
+    static auto sample_start = now;
+    static u64 sample_frame = frame;
+    const double seconds = std::chrono::duration<double>(now - sample_start).count();
+    if (seconds >= 0.5) {
+      g_frame_rate.store((frame - sample_frame) / seconds, std::memory_order_relaxed);
+      sample_start = now;
+      sample_frame = frame;
+    }
     const double min_ms = REXCVAR_GET(ufc3_native_check_ms);
     if (min_ms <= 0 ||
         std::chrono::duration<double, std::milli>(now - epoch_start).count() >= min_ms) {
@@ -1067,6 +1077,7 @@ void SvrOnFrame() {
 }
 
 u64 SvrFrameIndex() { return g_frame.load(std::memory_order_relaxed); }
+double SvrFrameRate() { return g_frame_rate.load(std::memory_order_relaxed); }
 
 // Photo mode (ufc_photo.cpp): every texture the mirror checks have seen (bound at least once).
 std::vector<u32> SvrMirroredTextures() {

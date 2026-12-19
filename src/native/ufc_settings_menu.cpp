@@ -1,8 +1,7 @@
 // ufc3 - in-game settings menu for the native renderer. See ufc_settings_menu.h.
 //
 // What is in it (2026-11-12) and why:
-// - Only ufc3.toml keys the launcher's Settings tab writes (launcher/Tabs/SettingsTab.cs), plus the
-//   game's own toggles the old F4 menu had (bloom, mods folder); every row works under native.
+// - Launcher settings and in-game toggles that work under native.
 // - Dropped: Graphics backend, CAS sharpening, VSync, texture sharpness (SDK emulated-GPU cvars that
 //   native ignores), the "All engine settings" cvar browser and the saves buttons. Graphics card and
 //   Renderer stay in the launcher (they pick the device the running game already uses).
@@ -28,6 +27,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -49,7 +49,9 @@
 #include "../mod_pack.h"
 #include "../mod_fight.h"
 #include "ufc_foot_rig.h"
+#include "ufc_resources.h"
 
+REXCVAR_DEFINE_BOOL(ufc3_show_fps, false, "ufc3", "Show the native frame rate in the upper right");
 REXCVAR_DEFINE_STRING(ufc3_settings_menu_test, "", "ufc3",
                       "Test only: 'open' opens the in-game settings menu at boot; 'open,key=value,wait,close' "
                       "then changes rows through the menu's own save path, one step every 2 s");
@@ -106,6 +108,7 @@ const std::vector<Row>& Rows() {
        "AMD FSR 1 sharpens a picture smaller than the window; same look otherwise.",
        {{"Bilinear", "bilinear"}, {"AMD FSR 1", "auto"}}, true},
       {"Graphics", "fullscreen", "Fullscreen (F11)", When::kNow, "Borderless full screen."},
+      {"Graphics", "ufc3_show_fps", "Show FPS", When::kNow, "Show frames per second in the upper right."},
       {"Graphics", "ufc3_no_dof", "Depth of field off", When::kNow, "Removes the background blur."},
       {"Graphics", "ufc3_no_bloom", "Bloom off", When::kNow, "Fights don't use bloom: no visible change."},
       {"Graphics", "ufc3_cutscene_60", "60 fps walkouts and replays", When::kNow,
@@ -294,6 +297,41 @@ ImFont* SemiboldFont(float px) {
     if (std::abs(theme::kSizes[i] - px) < std::abs(theme::kSizes[best] - px)) best = i;
   return theme::g_semi[best];
 }
+
+class FpsMeter final : public rex::ui::ImGuiDialog {
+ public:
+  static void ShowIfEnabled(rex::ui::ImGuiDrawer* drawer) {
+    if (!active_ && REXCVAR_GET(ufc3_show_fps)) active_ = new FpsMeter(drawer);
+  }
+
+ private:
+  explicit FpsMeter(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
+
+  void OnDraw(ImGuiIO& io) override {
+    if (!REXCVAR_GET(ufc3_show_fps)) {
+      active_ = nullptr;
+      Close();
+      return;
+    }
+
+    const double fps = bd::gpu::SvrFrameRate();
+    char label[24] = "-- FPS";
+    if (fps > 0) std::snprintf(label, sizeof(label), "%.0f FPS", fps);
+    const float scale = std::max(0.8f, io.DisplaySize.y / 1080.0f);
+    ImFont* font = SemiboldFont(19.0f * scale);
+    if (font) ImGui::PushFont(font, font->LegacySize);
+    const ImVec2 size = ImGui::CalcTextSize(label);
+    const float right = io.DisplaySize.x - 12 * scale;
+    const ImVec2 pos(right - size.x - 8 * scale, 16 * scale);
+    auto* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(ImVec2(pos.x - 8 * scale, 12 * scale), ImVec2(right, pos.y + size.y + 4 * scale),
+                        theme::U(theme::kBg, 0.8f), 4 * scale);
+    draw->AddText(pos, theme::U(theme::kInk), label);
+    if (font) ImGui::PopFont();
+  }
+
+  inline static FpsMeter* active_ = nullptr;
+};
 
 // ------------------------------------------------------------------------------------- the menu
 static int32_t ShapeSlider(const char* label, float* value, float low, float high) {
@@ -564,6 +602,7 @@ class Menu final : public rex::ui::ImGuiDialog {
 
   void Apply(const Row& r, const std::string& value) {
     if (r.when == When::kNow) rex::cvar::SetFlagByName(r.key, value);
+    if (std::string_view(r.key) == "ufc3_show_fps") FpsMeter::ShowIfEnabled(imgui_drawer());
     toml_lines::Lines t;
     const auto path = toml_lines::File();
     if (!t.Load(path)) {  // The launcher may have written it while the game ran.
@@ -675,6 +714,11 @@ class Menu final : public rex::ui::ImGuiDialog {
     test_next_ = now + std::chrono::seconds(2);
     std::string step = test_steps_.front();
     test_steps_.erase(test_steps_.begin());
+    if (step == "f3") {
+      rex::ui::KeyEvent key(g_window, rex::ui::VirtualKey::kF3, 1, false, false, false, false, false);
+      rex::ui::ProcessKeyEvent(key);
+      return;
+    }
     if (step == "proportions") {
       show_shapes_ = true;
       return;
@@ -733,6 +777,7 @@ void Install(rex::ui::Window* window) {
   auto* rt = rex::Runtime::instance();
   if (!rt || !rt->imgui_drawer()) return;
   g_window = window;
+  FpsMeter::ShowIfEnabled(rt->imgui_drawer());
   static bool bound = false;
   if (!bound) {
     bound = true;

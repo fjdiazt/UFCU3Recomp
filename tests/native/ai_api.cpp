@@ -32,7 +32,8 @@ static void test_applied(HMODULE ref, Ufc3FrameV1 frame) {
     return provider.Positions(frame,positions)==bool(count);
   }));
   Ufc3CpuInputV2 out{};
-  auto write = [&](uint32_t b,int16_t x,int16_t y) {
+  auto write = [&](uint32_t b,int16_t x,int16_t y,Ufc3RightStickV1 right) {
+    assert(right.x==0 && right.y==(count ? -32767 : 0));
     if (count) assert(count() == 0);
     out = {b,x,y};
   };
@@ -44,7 +45,10 @@ static void test_applied(HMODULE ref, Ufc3FrameV1 frame) {
   assert(ApplyInput(frame,1,303,1.f,write,[&]{return frame;}));
   if (count) {
     assert(count() == 1 && out.leftX == -12000 && out.leftY == 30000 && out.buttons == 2048);
-    auto save = [&](uint32_t b,int16_t x,int16_t y){out = {b,x,y};};
+    auto save = [&](uint32_t b,int16_t x,int16_t y,Ufc3RightStickV1 right){
+      assert(!right.x && !right.y);
+      out = {b,x,y};
+    };
     assert(ApplyInput(frame,0,301,1.f,save,[&]{return frame;}));
     assert(count()==2 && !out.buttons && !out.leftX && !out.leftY);
   } else assert(out.leftX == -32767 && !out.leftY);
